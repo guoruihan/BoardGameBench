@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — bounded strategic-goal pilot artifact and audit
+
+- Run one opt-in GPT-6.2 Harmonies L2 condition with a fixed local C++ planner that accepts bounded public card/layout goals, retaining the exact prior binary for zero-goal fallback. Publish a mechanism report and public-state counterfactual audit; keep binaries, source, trajectories, launch script and private routing in ignored local outputs.
+
 ## 2026-11-29 — persistent open strategic-plan contract
 
 - Clarify the V2 open-interface documentation after the one-game action-impact audit: Agent-authored strategic memory must feed later low-level decisions through a generic bounded objective hook, with public-state sensitivity checked before paid runs. Update stale online-runtime status without claiming frozen RL/search fusion.

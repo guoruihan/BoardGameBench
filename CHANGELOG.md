@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-29 — sparse macro-memory mechanism screen
+
+- One GPT-6.2-Astra L2 Harmonies game completed with two settled consultations. An Agent-authored persistent card/layout plan entered six later searches and a fixed-public-state zero-goal comparison changed placement actions; both advised cards completed for 32 direct points. This establishes strategic-control feasibility in the frozen local planner prototype, not online score gain, consultation-timing intelligence or integration with the project's frozen RL/search broker.
+
 ## 2026-11-29 — high-level strategy hypothesis sharpened
 
 - After two online card-choice consultations changed actions but yielded no direct terminal card points, the next mechanism test targets Agent-designed persistent planning over observed cards, remaining public deck and board layout. The Agent chooses its memory representation, consultation trigger and grounding; a low-level objective hook must first prove it changes later legal choices on public states. This is a protocol refinement, not a completed model result.
