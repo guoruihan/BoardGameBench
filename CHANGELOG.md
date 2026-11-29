@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-29 — budgeted in-game strategic control selected as V2 priority
+
+- The current proposed ability is sparse in-game strategic direction: a language model chooses high-level mode and future consultation timing while a fixed local policy executes atomic actions.
+- First test is bounded to official two-player Harmonies, pending mode-complementarity and compact-call cost calibration. No capability outcome or new match result is claimed.
+
 ## 2026-11-29 — first structural screening protocol is executable
 
 - The 12 proposed structure cells across Clever, Patchwork, Harmonies and Stone Age passed finite two-step CUDA optimization and checkpoint roundtrip. The spatial branch uses each game's actual public board geometry and legal-action target; no held-out strength result is implied.

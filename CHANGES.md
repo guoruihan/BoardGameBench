@@ -1,5 +1,10 @@
 # Engineering changes
 
+## 2026-11-29 — budgeted in-game strategist protocol
+
+- Document the proposed in-game consultation boundary, structured high-level control, local call gate, deterministic fallback and cost accounting for a fixed Harmonies executor.
+- Repoint the V2 overview to this current research setting and retain the earlier offline program-development design as an alternative. This is documentation only; no controller or new game trial is implemented.
+
 ## 2026-11-29 — guided architecture variants and same-GPU capacity gate
 
 - Add versioned guided-policy options for field attention, four-layer residual node encoding, split actor/critic trunks, and public-board neighbor encoding for Patchwork and Harmonies. Old checkpoints keep the pooled default and still load strictly.

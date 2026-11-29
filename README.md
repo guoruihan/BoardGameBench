@@ -3,7 +3,7 @@
 ## V1 已收尾；V2 准备中
 
 2026-11-15 冻结 V1，标签 `v1-final`。参见[收尾清单、版本和产物边界](docs/V1_Closeout_zh.md)。
-后续进入[规则变体与 agent 开发评测 V2](docs/v2/README.md)，当前为准备阶段，尚未发布新环境或启动实验。
+后续进入[V2 研究设计](docs/v2/README.md)；当前优先设定是[局内有限预算的语言模型策略指挥](docs/v2/Budgeted_InGame_Strategist_Design_zh.md)。该设定尚未实现或运行实验，既有 Agent 开发试跑仍按原记录保留。
 
 规则与后续变体：[17 款双人游戏的具体设置、覆盖边界与变体评测草案](docs/Game_Settings_and_Variants_zh.md)。
 其中固定配置已经实现，变体仍是待实现建议；本次整理不修改游戏规则或启动实验。
