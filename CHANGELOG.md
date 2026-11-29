@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-29 — harmonies candidate racing and matched-CPU result
+
+- Screen seven changes and confirm two on fresh paired seeds. Racing uses roughly half the CPU of the 1.25-second P0 setting, but a directly capped P0 delivers comparable strength at the same measured CPU and lower tail latency in this panel. Retain frozen P0 as the strength reference.
+
 ## 2026-11-30 — 24-game sparse-consultation mirror pilot completed
 
 - The same fixed program played three new seed pairs from both seats at K=0/1/2/4 against an isolated P0 mirror. All 24 games naturally completed; 0/6/12/24 model calls were settled and all replies accepted. P0 mirror action histories matched across seat swaps. The preselected P2−P0 seed-level win-point deltas were 0,+0.5,+0.5 (mean +0.33); P1 also reached 5/6 win points, while P4 lost all six games. All three nonzero arms directly changed a tested action at the same public state in 6/6 paired games. With only three independent seed pairs, these are pilot mechanism and dose-variability observations, not evidence of stable gain or harm.

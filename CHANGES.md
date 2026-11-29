@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — Harmonies P0 second optimization pass
+
+- Report paired search and valuation variants, scenario batch counts, and actual CPU and tail latency. Retain local frozen artifacts for the paired racing candidate.
+
 ## 2026-11-30 — publish 24-game mirror dose pilot audit
 
 - Publish the complete 0/1/2/4 consultation pilot report with all 24 terminal scores, seed-paired outcome deltas, actual gateway usage and latency, mirror CPU accounting, and action-change checks. Keep per-game ledgers, hidden seeds, private routing and audit scripts in ignored local outputs.
