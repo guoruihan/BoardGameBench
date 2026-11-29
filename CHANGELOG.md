@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-30 — 24-game sparse-consultation mirror pilot completed
+
+- The same fixed program played three new seed pairs from both seats at K=0/1/2/4 against an isolated P0 mirror. All 24 games naturally completed; 0/6/12/24 model calls were settled and all replies accepted. P0 mirror action histories matched across seat swaps. The preselected P2−P0 seed-level win-point deltas were 0,+0.5,+0.5 (mean +0.33); P1 also reached 5/6 win points, while P4 lost all six games. All three nonzero arms directly changed a tested action at the same public state in 6/6 paired games. With only three independent seed pairs, these are pilot mechanism and dose-variability observations, not evidence of stable gain or harm.
+- Mean own score fell relative to P0 even for P1/P2; opponent scores fell more. Report terminal score, animal score, model tokens/latency and separately metered CPU to avoid equating win-point differences with improved own raw score. A fresh hidden-seed confirmation and adaptive-timing comparison remain open.
+
 ## 2026-11-29 — Harmonies P0 search budget and ranking screen
 
 - Compare search time, candidate width, rollout emphasis and scoring changes against frozen P0. The leading development variant did not show a stable gain on fresh paired seeds at either tested budget.

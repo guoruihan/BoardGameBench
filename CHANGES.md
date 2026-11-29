@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-30 — publish 24-game mirror dose pilot audit
+
+- Publish the complete 0/1/2/4 consultation pilot report with all 24 terminal scores, seed-paired outcome deltas, actual gateway usage and latency, mirror CPU accounting, and action-change checks. Keep per-game ledgers, hidden seeds, private routing and audit scripts in ignored local outputs.
+
 ## 2026-11-29 — Harmonies P0 search exploration
 
 - Record paired evaluation of lightweight P0 planner variants, their decision latency, and the unchanged P0 strength reference. Local sources, frozen binaries and full game ledgers remain in ignored experiment outputs.
