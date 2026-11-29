@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-29 — first structural screening protocol is executable
+
+- The 12 proposed structure cells across Clever, Patchwork, Harmonies and Stone Age passed finite two-step CUDA optimization and checkpoint roundtrip. The spatial branch uses each game's actual public board geometry and legal-action target; no held-out strength result is implied.
+- Identical Clever width-128 runs completed at 1/2/4 jobs per A100. Effective learner decisions per physical GPU second were 86.4/143.6/233.8, with zero incomplete training games. Use four-way packing only for the tested old architecture and one job per GPU for new structures in the first wave.
+
 ## 2026-11-29 — capacity and architecture study designed
 
 - Preregister a non-factorial space covering width, depth, public-state/action interaction, spatial and history encoding, actor/critic organization, training signals and data scale. Keep frozen RL and high-compute search as separate evaluation references.

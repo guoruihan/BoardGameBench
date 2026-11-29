@@ -14,13 +14,24 @@ def tensors(rows,device='cpu'):
     return tuple(torch.as_tensor(x,device=device) for x in numeric_inputs(rows))
 
 
+class ResidualNodeBlock(nn.Module):
+    def __init__(self, hidden):
+        super().__init__()
+        self.norm=nn.LayerNorm(hidden)
+        self.linear=nn.Linear(hidden,hidden)
+
+    def forward(self, x):
+        return x+torch.tanh(self.linear(self.norm(x)))
+
+
 class TreePool(nn.Module):
-    def __init__(self,vocabulary_size,hidden=128,embedding=8,hierarchical=False):
+    def __init__(self,vocabulary_size,hidden=128,embedding=8,hierarchical=False,residual_blocks=0):
         super().__init__()
         self.symbol=nn.Embedding(vocabulary_size,embedding,padding_idx=0)
         self.kind=nn.Embedding(9,embedding)
         self.node=nn.Sequential(nn.Linear((DEPTH+2)*embedding+DEPTH+1,hidden),
                                 nn.Tanh(),nn.Linear(hidden,hidden),nn.Tanh())
+        self.extra=nn.ModuleList(ResidualNodeBlock(hidden) for _ in range(residual_blocks))
         self.hierarchical=hierarchical
         if hierarchical:self.field=nn.Sequential(nn.Linear(hidden*2,hidden),nn.Tanh())
 
@@ -33,24 +44,33 @@ class TreePool(nn.Module):
         maxima=torch.where(torch.isfinite(maxima),maxima,torch.zeros_like(maxima))
         return torch.cat((sums/sizes[:,None],maxima),-1)
 
-    def forward(self,rows,owners,count):
+    def encode_nodes(self, rows):
         keys,kinds,symbols,numbers=rows
         h=self.node(torch.cat((self.symbol(keys).flatten(1),self.kind(kinds),
                                self.symbol(symbols),numbers),-1))
-        if self.hierarchical:
-            # A long static catalog/history must not wash out the board/hand.
-            groups,inverse=torch.unique(torch.stack((owners,keys[:,0]),1),dim=0,return_inverse=True)
-            h=self.field(self.pool(h,inverse,len(groups)))
-            owners=groups[:,0]
+        for block in self.extra:h=block(h)
+        return h
+
+    def field_vectors(self, rows, owners, count):
+        if not self.hierarchical:raise ValueError('Field vectors require hierarchical pooling')
+        h=self.encode_nodes(rows)
+        keys=rows[0]
+        groups,inverse=torch.unique(torch.stack((owners,keys[:,0]),1),dim=0,return_inverse=True)
+        fields=self.field(self.pool(h,inverse,len(groups)))
+        return self.pool(fields,groups[:,0],count),fields,groups[:,0]
+
+    def forward(self,rows,owners,count):
+        if self.hierarchical:return self.field_vectors(rows,owners,count)[0]
+        h=self.encode_nodes(rows)
         return self.pool(h,owners,count)
 
 
 class ContextActorCritic(nn.Module):
-    def __init__(self,vocabulary_size,hidden=128):
+    def __init__(self,vocabulary_size,hidden=128,residual_blocks=0):
         super().__init__()
         self.hidden=hidden
-        self.state=TreePool(vocabulary_size,hidden,hierarchical=True)
-        self.action=TreePool(vocabulary_size,hidden)
+        self.state=TreePool(vocabulary_size,hidden,hierarchical=True,residual_blocks=residual_blocks)
+        self.action=TreePool(vocabulary_size,hidden,residual_blocks=residual_blocks)
         self.context_norm=nn.LayerNorm(2*hidden)
         self.choice_norm=nn.LayerNorm(2*hidden)
         self.actor=nn.Sequential(nn.Linear(6*hidden,hidden),nn.Tanh(),nn.Linear(hidden,1))

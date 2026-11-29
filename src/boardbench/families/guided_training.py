@@ -240,7 +240,9 @@ def main():
         sampling_temperature=float(cfg.get('sampling_temperature',1.)))
     if not np.isfinite(metadata['sampling_temperature']) or metadata['sampling_temperature']<=0:
         raise ValueError('Positive finite sampling temperature required')
-    model = GuidedActorCritic(encoder.metadata['vocabulary_size'], cfg.get('hidden',64), len(dataset['schema']['names'])).to(device)
+    model = GuidedActorCritic(encoder.metadata['vocabulary_size'], cfg.get('hidden',64),
+                              len(dataset['schema']['names']),cfg.get('architecture','pooled'),
+                              game=cfg['game'],symbols=encoder.symbols).to(device)
     bc_lr,ppo_lr=phase_learning_rate(cfg,'bc'),phase_learning_rate(cfg,'ppo')
     optimizer = torch.optim.Adam(model.parameters(), lr=bc_lr)
     config_hash = hashlib.sha256(json.dumps(cfg,sort_keys=True).encode()).hexdigest()

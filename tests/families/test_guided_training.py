@@ -36,6 +36,82 @@ def test_initial_anchor_and_model_roundtrip(sample,tmp_path):
     with pytest.raises(ValueError):load_model(path,'clever')
 
 
+@pytest.mark.parametrize('architecture',['field_attention','deep_residual','split_actor_critic'])
+def test_guided_architecture_alignment_gradients_and_roundtrip(sample,tmp_path,architecture):
+    game,env,obs,actions,encoder,row,_,metadata=sample
+    model=GuidedActorCritic(encoder.metadata['vocabulary_size'],16,2,architecture)
+    logits,values,_=model([row])
+    assert int(logits[0].argmax())==int(row['prior'].argmax())
+    order=list(reversed(range(len(actions))))
+    action_rows,owners=encoder.encode_actions([actions[i] for i in order])
+    shuffled=dict(row,actions=action_rows,owners=owners,
+                  features=row['features'][order],prior=row['prior'][order])
+    reordered,reordered_values,_=model([shuffled])
+    torch.testing.assert_close(logits[0,order],reordered[0])
+    torch.testing.assert_close(values,reordered_values)
+    combined,combined_values,_=model([row,shuffled])
+    torch.testing.assert_close(combined[0,:len(actions)],logits[0])
+    torch.testing.assert_close(combined_values[1],reordered_values[0])
+    other_env=game_class(game)();other_obs=other_env.reset(1732)
+    other=encode_record(game,encoder,base_policy(game,{'kind':'heuristic'},18),
+                        other_obs,other_env.legal_actions())
+    mixed,mixed_values,_=model([row,other])
+    torch.testing.assert_close(mixed[0,:len(actions)],logits[0])
+    torch.testing.assert_close(mixed_values[0],values[0])
+    with torch.no_grad():
+        # The residual actor is zero at initialization to preserve the prior.
+        # Give it a nonzero readout to test gradient flow into its encoders.
+        model.core.actor[-1].weight.normal_(std=.01)
+        if architecture=='field_attention':model.field_actor[-1].weight.normal_(std=.01)
+    loss=-torch.log_softmax(model([row])[0][0],-1)[0]+model([row])[1].square().sum()
+    loss.backward()
+    assert torch.isfinite(loss)
+    assert model.core.state.node[0].weight.grad.abs().sum()>0
+    assert model.core.action.node[0].weight.grad.abs().sum()>0
+    if architecture=='field_attention':
+        assert model.field_query.weight.grad.abs().sum()>0
+        assert model.field_key.weight.grad.abs().sum()>0
+    path=tmp_path/f'{architecture}.pt';save_model(path,model,encoder,metadata)
+    restored,_,_=load_model(path,game)
+    torch.testing.assert_close(model([row])[0],restored([row])[0])
+    assert restored.architecture==architecture
+
+
+@pytest.mark.parametrize('game',['patchwork','harmonies'])
+def test_spatial_board_action_alignment_and_roundtrip(game,tmp_path):
+    torch.set_num_threads(1)
+    env=game_class(game)();env.reset(1732)
+    if game=='harmonies':env.step(env.legal_actions()[0])
+    available=env.legal_actions()
+    actions=(available[:7]+[next(a for a in available if 'cell_id' not in a)]
+             if game=='harmonies' else available[:8])
+    encoder=PublicTreeEncoder(game)
+    row=encode_record(game,encoder,base_policy(game,{'kind':'heuristic'},1),
+                      env.observe(),actions)
+    model=GuidedActorCritic(encoder.metadata['vocabulary_size'],16,0,'spatial',
+                            game=game,symbols=encoder.symbols)
+    _,_,targets,valid=model.spatial._indices([row])
+    assert any(valid) and not all(valid)
+    assert all(0<=index<model.spatial.cell_count for index in targets)
+    original,values,_=model([row])
+    assert int(original[0].argmax())==int(row['prior'].argmax())
+    order=list(reversed(range(len(actions))))
+    action_rows,owners=encoder.encode_actions([actions[i] for i in order])
+    shuffled=dict(row,actions=action_rows,owners=owners,
+                  features=row['features'][order],prior=row['prior'][order])
+    logits,other_values,_=model([shuffled])
+    torch.testing.assert_close(original[0,order],logits[0])
+    torch.testing.assert_close(values,other_values)
+    with torch.no_grad():model.spatial.actor[-1].weight.normal_(std=.01)
+    loss=-torch.log_softmax(model([row])[0][0],-1)[int(np.flatnonzero(valid)[0])]
+    loss.backward()
+    assert model.spatial.message1[0].weight.grad.abs().sum()>0
+    assert model.core.state.node[0].weight.grad.abs().sum()>0
+    path=tmp_path/'spatial.pt';save_model(path,model,encoder,{})
+    restored,_,_=load_model(path,game)
+    torch.testing.assert_close(model([row])[0],restored([row])[0])
+
+
 def test_supervision_updates_context_and_action_branches(sample):
     game,_,_,_,_,row,model,_=sample
     loss,_=supervised_loss(model,[row],'cpu','mixed',game);loss.backward()

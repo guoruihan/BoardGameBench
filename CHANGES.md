@@ -1,5 +1,11 @@
 # Engineering changes
 
+## 2026-11-29 — guided architecture variants and same-GPU capacity gate
+
+- Add versioned guided-policy options for field attention, four-layer residual node encoding, split actor/critic trunks, and public-board neighbor encoding for Patchwork and Harmonies. Old checkpoints keep the pooled default and still load strictly.
+- Verify action reordering, cross-record field ownership, spatial target alignment, gradient flow, save/load and real CUDA updates. Keep the previous width-run source snapshot untouched.
+- Record a 1/2/4 jobs-per-A100 throughput pilot and a conservative mixed-concurrency allocation for the first 20 training cells.
+
 ## 2026-11-29 — Agent capability validation design
 
 - Record a falsifiable V2 capability ladder and task-validity gates for rule changes, opponent lineages, blind paired evaluation and resource accounting.
