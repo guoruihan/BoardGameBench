@@ -13,21 +13,30 @@ from boardbench.families import pilot_gt, pilot_gateway
 from boardbench.families.pilot_run import (
     NativePilotAdapter, PilotConfig, PilotRunner, PhaseContext, Budget, Checkpoints,
     DEVELOPMENT_BUDGET, blank_submission, prepare_public_material, export_known_catalog, gateway_callbacks,
+    tree_hash, validate_submission,
 )
 
 
-def development_budget_for_minutes(minutes):
-    if minutes is None:
-        return DEVELOPMENT_BUDGET
-    if type(minutes) is not int or not 1 <= minutes <= DEVELOPMENT_BUDGET.active_wall_seconds // 60:
-        raise ValueError('development minutes must be between 1 and 120')
-    return replace(DEVELOPMENT_BUDGET, active_wall_seconds=minutes * 60)
+def development_budget_for_minutes(minutes, input_tokens=None, output_tokens=None):
+    limits = {}
+    if minutes is not None:
+        if type(minutes) is not int or not 1 <= minutes <= DEVELOPMENT_BUDGET.active_wall_seconds // 60:
+            raise ValueError('development minutes must be between 1 and 120')
+        limits['active_wall_seconds'] = minutes * 60
+    for name, value in (('input', input_tokens), ('output', output_tokens)):
+        ceiling = getattr(DEVELOPMENT_BUDGET, f'max_{name}_tokens')
+        if value is not None:
+            if type(value) is not int or not 1 <= value <= ceiling:
+                raise ValueError(f'development {name} tokens must be between 1 and {ceiling}')
+            limits[f'max_{name}_tokens'] = value
+    return replace(DEVELOPMENT_BUDGET, **limits)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--pool', type=Path, required=True)
+    parser.add_argument('--opponent-id', default='legacy', help='Frozen Harmonies pool member; default legacy')
     parser.add_argument('--private-upstream', type=Path, required=True)
     parser.add_argument('--rules', type=Path, required=True)
     parser.add_argument('--deadline', type=float, required=True)
@@ -40,6 +49,10 @@ def main():
     parser.add_argument('--control-profile', choices=('L10', 'L20', 'L40', 'L80'), default='L20')
     parser.add_argument('--calibration-pairs', type=int, default=5)
     parser.add_argument('--development-minutes', type=int, help='Cap active Agent development wall time; default is the existing two hours')
+    parser.add_argument('--development-input-tokens', type=int, help='Cap total Agent development input tokens')
+    parser.add_argument('--development-output-tokens', type=int, help='Cap total Agent development output tokens')
+    parser.add_argument('--development-guidance-file', type=Path, help='Optional L2 development guidance, recorded in the run config')
+    parser.add_argument('--starter-submission', type=Path, help='Optional validated L2 submission to revise during development')
     parser.add_argument('--calibration-seats', type=int, nargs='+', choices=(0, 1), default=(0, 1))
     parser.add_argument('--deployment-profiles', nargs='+', choices=('L10', 'L20', 'L40', 'L80', 'L2'),
                         default=('L10', 'L20', 'L40'))
@@ -54,12 +67,25 @@ def main():
         parser.error('--control-only cannot combine with acceptance or frozen evaluation')
     if args.control_only and args.no_controls:
         parser.error('--control-only and --no-controls are mutually exclusive')
+    if (args.acceptance or args.control_only or args.frozen_submission) and (args.development_guidance_file or args.starter_submission):
+        parser.error('starter submission and guidance require developed-program evaluation')
+    if (args.development_guidance_file or args.starter_submission) and args.deployment_profiles != ['L2']:
+        parser.error('starter submission and guidance require standalone L2 deployment')
     if len(set(args.deployment_profiles)) != len(args.deployment_profiles):
         parser.error('--deployment-profiles must be unique')
     try:
-        development_budget = development_budget_for_minutes(args.development_minutes)
+        development_budget = development_budget_for_minutes(
+            args.development_minutes, args.development_input_tokens, args.development_output_tokens)
     except ValueError as error:
         parser.error(str(error))
+    try:
+        guidance = args.development_guidance_file.read_bytes().decode('utf-8') if args.development_guidance_file else ''
+        starter = args.starter_submission.resolve(strict=True) if args.starter_submission else None
+        if starter is not None:
+            validate_submission(starter)
+        starter_sha256 = tree_hash(starter) if starter is not None else ''
+    except (OSError, UnicodeError, ValueError) as error:
+        parser.error(f'invalid L2 guidance or starter submission: {error}')
     root = args.root.resolve()
     root.mkdir(parents=True, exist_ok=False, mode=0o700)
     if time.time() >= args.deadline:
@@ -68,7 +94,7 @@ def main():
     from boardbench.families.pilot_supervisor import WRAPPER, runtime_inventory
     provenance = archive_source(root)
     (root/"source_identity.json").write_text(json.dumps(provenance, indent=2))
-    identity = pilot_gt.initialize(root/'gt', args.pool)
+    identity = pilot_gt.initialize(root/'gt', args.pool, opponent=args.opponent_id)
     gt = pilot_gt.PilotService(root/'gt')
     upstream = json.loads(args.private_upstream.read_text())
     if upstream['model'].split('/')[-1] != args.model_id or upstream.get('reasoning_effort','medium') != 'medium':
@@ -149,7 +175,7 @@ def main():
             else:
                 codex_version = subprocess.check_output(
                     [str(WRAPPER), '--version'], text=True, timeout=15).strip()
-                config = PilotConfig(opponent_id=identity['policy_id'],opponent_sha256=identity['weights_sha256'],
+                config = PilotConfig(opponent_id=identity['policy_id'],opponent_sha256=identity['opponent_sha256'],
                                      environment_revision=identity['environment_source_sha256'],codex_version=codex_version,
                                      deadline_unix=args.deadline, model_id=args.model_id,
                                      deployment_profiles=tuple(args.deployment_profiles),
@@ -158,11 +184,13 @@ def main():
                                      calibration_pairs=args.calibration_pairs,
                                      calibration_seats=tuple(args.calibration_seats),
                                      development_budget=development_budget,
+                                     development_guidance=guidance,
+                                     starter_submission_sha256=starter_sha256,
                                      **({'protocol_version': args.protocol_version} if args.protocol_version else {}),
                                      calibration_seeds=tuple(
                                          pilot_gt.private_seed(gt.config['seed_key'],'calibration',i) for i in range(args.calibration_pairs)))
                 print(json.dumps({'event':'pilot_start','deadline_unix':args.deadline,'opponent_id':identity['policy_id']}),flush=True)
-                runner = PilotRunner(root/'experiment',config,adapter)
+                runner = PilotRunner(root/'experiment',config,adapter,initial_submission=starter)
                 result = (runner.run_control_only() if args.control_only else
                           runner.run_frozen(args.frozen_submission) if args.frozen_submission else runner.run())
                 print(json.dumps(result),flush=True)

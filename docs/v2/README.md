@@ -7,9 +7,9 @@
 
 ## 当前优先问题（2026-11-29）
 
-按[Agent 自主设计稀疏局内战略接口](Agent_Designed_Strategic_Interface_zh.md)，先验证：给定冻结底层 RL／搜索能力和有限开发及在线预算，Agent 能否自行设计融合接口，并通过少量局内模型参与改善完整对局胜点。[比较方案与第一轮可比性标定](Open_Strategic_Interface_Experiment_Design_zh.md)记录了已有基线、无模型轨迹／成本试跑和下一步验收；[预设模式的固定接口](Budgeted_InGame_Strategist_Design_zh.md)保留为机制对照。已有官方双人 Harmonies 模型开发与程序部署试跑；冻结工具代理和真实局内模型咨询尚未验收。
+按[Agent 自主设计稀疏局内战略接口](Agent_Designed_Strategic_Interface_zh.md)，先验证：给定冻结底层 RL／搜索能力和有限开发及在线预算，Agent 能否自行设计融合接口，并通过少量局内模型参与改善完整对局胜点。[比较方案与第一轮可比性标定](Open_Strategic_Interface_Experiment_Design_zh.md)记录了已有基线、无模型轨迹／成本试跑和下一步验收；[预设模式的固定接口](Budgeted_InGame_Strategist_Design_zh.md)保留为机制对照。已有官方双人 Harmonies 模型开发与程序部署试跑；冻结 RL／搜索工具代理尚未验收。
 
-按[GPT-6.2 稀疏咨询简版与三游戏后续方案](GPT62_Three_Game_Feasibility_Pilot_zh.md)，先用已有 V2 网关在 Harmonies 试跑“Agent 自写程序、每局最多请求模型两次”；三游戏的冻结工具融合比较留待简版结果之后。[首轮结果](pilot/GPT62_L2_Smoke_20261129_zh.md)：四局自然完成并获胜，但 Agent 选择零次局内模型请求；不能据此宣称在线规划收益。
+按[GPT-6.2 稀疏咨询简版与三游戏后续方案](GPT62_Three_Game_Feasibility_Pilot_zh.md)，先用已有 V2 网关在 Harmonies 试跑“Agent 自写程序、每局最多请求模型两次”；三游戏的冻结工具融合比较留待后续。[首轮结果](pilot/GPT62_L2_Smoke_20261129_zh.md)中四局均零调用。[后续单局条件探索](pilot/GPT62_L2_Conditions_20261129_zh.md)发现：固定已有底层规划器、让 Agent 专注设计 Python 策略层时，同一冻结程序在两种对手下均自主咨询一次并改变动作；在线收益尚无对照。
 
 ## 保留的局外开发路线
 

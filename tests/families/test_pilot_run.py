@@ -137,13 +137,159 @@ def test_short_development_window_preserves_other_budget_limits():
     spec = importlib.util.spec_from_file_location('run_harmonies_pilot_l2_test', script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    short = module.development_budget_for_minutes(30)
+    short = module.development_budget_for_minutes(30, 500_000, 50_000)
     assert short.active_wall_seconds == 1800
-    assert replace(short, active_wall_seconds=DEVELOPMENT_BUDGET.active_wall_seconds) == DEVELOPMENT_BUDGET
+    assert (short.max_input_tokens, short.max_output_tokens) == (500_000, 50_000)
+    assert replace(short, active_wall_seconds=DEVELOPMENT_BUDGET.active_wall_seconds,
+                   max_input_tokens=DEVELOPMENT_BUDGET.max_input_tokens,
+                   max_output_tokens=DEVELOPMENT_BUDGET.max_output_tokens) == DEVELOPMENT_BUDGET
     assert module.development_budget_for_minutes(None) == DEVELOPMENT_BUDGET
     for invalid in (0, -1, 121):
         with pytest.raises(ValueError, match='development minutes'):
             module.development_budget_for_minutes(invalid)
+    for args, name in (((None, 0, None), 'input'), ((None, 2_000_001, None), 'input'),
+                       ((None, None, 0), 'output'), ((None, None, 256_001), 'output')):
+        with pytest.raises(ValueError, match=f'development {name} tokens'):
+            module.development_budget_for_minutes(*args)
+
+
+def test_l2_one_game_starter_guidance_and_resume_hash(tmp_path):
+    from boardbench.families.pilot_run import DEPLOYMENT_BUDGETS
+
+    starter = tmp_path / 'source'
+    blank_submission(starter)
+    (starter / 'play.py').write_text('print("starter")\n')
+    (starter / 'START_HERE.md').write_text('Existing program.\n')
+    manifest = json.loads((starter / 'manifest.json').read_text())
+    manifest.update(entry_mode='program', program_entry='play.py')
+    (starter / 'manifest.json').write_text(json.dumps(manifest))
+    digest = tree_hash(starter)
+    guidance = 'Assess uncertain strategic states; decide yourself whether consultation is worth it.\n'
+    cfg = replace(config(), model_id='gpt-6.2-astra', deployment_profiles=('L2',),
+                  include_controls=False, calibration_pairs=1, calibration_seats=(0,),
+                  starter_submission_sha256=digest, development_guidance=guidance)
+    assert [m.match_id for m in default_queue(cfg)] == ['developed-L2-s0-p0']
+    root = tmp_path / 'run'
+    runner = PilotRunner(root, cfg, FakeAdapter(), initial_submission=starter)
+    assert json.loads((root / 'config.json').read_text())['development_guidance'] == guidance
+    assert json.loads((root / 'config.json').read_text())['starter_submission_sha256'] == digest
+    (starter / 'play.py').write_text('print("source changed")\n')
+    context = runner._context('development', cfg.development_budget, None, development=True)
+    assert (context.workspace / 'submission' / 'play.py').read_text() == 'print("starter")\n'
+    assert context.prompt.count(guidance) == 1 and 'prior submission' in context.prompt
+    test_context = runner._context('developed-L2-s0-p0', DEPLOYMENT_BUDGETS['L2'], runner.starter)
+    assert guidance not in test_context.prompt
+    assert PilotRunner(root, cfg, FakeAdapter()).starter == runner.starter
+    (runner.starter / 'play.py').write_text('print("pinned snapshot changed")\n')
+    with pytest.raises(ValueError, match='pinned starter submission changed'):
+        PilotRunner(root, cfg, FakeAdapter())
+
+
+def test_l2_rejects_unpinned_or_unsafe_starter_and_other_profile_guidance(tmp_path):
+    starter = tmp_path / 'source'
+    blank_submission(starter)
+    l2 = replace(config(), deployment_profiles=('L2',), include_controls=False,
+                 starter_submission_sha256='a' * 64)
+    with pytest.raises(ValueError, match='starter submission does not match'):
+        PilotRunner(tmp_path / 'mismatch', l2, FakeAdapter(), initial_submission=starter)
+    with pytest.raises(ValueError, match='pinned starter submission is missing'):
+        PilotRunner(tmp_path / 'missing', l2, FakeAdapter())
+    (starter / 'unsafe').symlink_to('/etc/passwd')
+    with pytest.raises(ValueError, match='links and special files'):
+        PilotRunner(tmp_path / 'unsafe', l2, FakeAdapter(), initial_submission=starter)
+    with pytest.raises(ValueError, match='development_guidance requires L2'):
+        replace(config(), development_guidance='use the model')
+    with pytest.raises(ValueError, match='starter_submission_sha256'):
+        replace(l2, starter_submission_sha256=0)
+
+
+def test_l2_starter_checkpoint_runs_one_match_even_without_new_publication(tmp_path):
+    starter = tmp_path / 'source'
+    blank_submission(starter)
+    (starter / 'play.py').write_text('print("starter")\n')
+    manifest = json.loads((starter / 'manifest.json').read_text())
+    manifest.update(entry_mode='program', program_entry='play.py')
+    (starter / 'manifest.json').write_text(json.dumps(manifest))
+    digest = tree_hash(starter)
+    cfg = replace(config(), deployment_profiles=('L2',), include_controls=False,
+                  calibration_pairs=1, calibration_seats=(0,), starter_submission_sha256=digest)
+
+    class NoPublication(FakeAdapter):
+        def run_development(self, context, resume_session):
+            self.dev_calls.append((context, resume_session))
+            return DevelopmentResult('session', finished=True)
+
+        def run_match(self, context, match):
+            self.matches.append((context, match))
+            return {'status': 'natural_completion'}
+
+    fallback = NoPublication()
+    root = tmp_path / 'fallback'
+    state = PilotRunner(root, cfg, fallback, initial_submission=starter).run()
+    assert state['status'] == 'complete' and state['starter_revised'] is False
+    assert state['developer_publications'] == 0 and len(fallback.matches) == 1
+    result = json.loads((root / 'results.jsonl').read_text().splitlines()[0])
+    assert result['submission_sha256'] == digest
+    events = [json.loads(line) for line in (root / 'events.jsonl').read_text().splitlines()]
+    assert [event['event'] for event in events].index('starter_checkpoint_published') < [event['event'] for event in events].index('development_start')
+
+    revised = FakeAdapter()
+    revised_state = PilotRunner(tmp_path / 'revised', cfg, revised, initial_submission=starter).run()
+    assert revised_state['status'] == 'complete' and revised_state['starter_revised'] is True
+    assert revised_state['developer_publications'] == 1 and len(revised.matches) == 1
+
+
+def test_l2_starter_checkpoint_enforces_installed_dependencies(tmp_path):
+    starter = tmp_path / 'starter'
+    blank_submission(starter)
+    (starter / 'play.py').write_text('print("starter")\n')
+    manifest = json.loads((starter / 'manifest.json').read_text())
+    manifest.update(entry_mode='program', program_entry='play.py', dependencies=['approved-package'])
+    (starter / 'manifest.json').write_text(json.dumps(manifest))
+    cfg = replace(config(), deployment_profiles=('L2',), include_controls=False,
+                  calibration_pairs=1, calibration_seats=(0,), starter_submission_sha256=tree_hash(starter))
+
+    class NoPublication(FakeAdapter):
+        def run_development(self, context, resume_session):
+            self.dev_calls.append((context, resume_session))
+            return DevelopmentResult('session', finished=True)
+
+        def run_match(self, context, match):
+            self.matches.append((context, match))
+            return {'status': 'natural_completion'}
+
+    denied = NoPublication()
+    denied.installed_dependencies = set()
+    denied_root = tmp_path / 'denied'
+    with pytest.raises(ValueError, match='dependency_not_installed'):
+        PilotRunner(denied_root, cfg, denied, initial_submission=starter).run()
+    assert not denied.dev_calls and not (denied_root / 'checkpoints' / 'latest.json').exists()
+
+    allowed = NoPublication()
+    allowed.installed_dependencies = {'approved-package'}
+    state = PilotRunner(tmp_path / 'allowed', cfg, allowed, initial_submission=starter).run()
+    assert state['status'] == 'complete' and len(allowed.matches) == 1
+
+
+def test_pre_l2_config_resumes_with_only_new_optional_defaults_missing(tmp_path):
+    cfg = config()
+    root = tmp_path / 'legacy-run'
+    PilotRunner(root, cfg, FakeAdapter())
+    config_path = root / 'config.json'
+    original = json.loads(config_path.read_text())
+    legacy = {key: value for key, value in original.items()
+              if key not in ('development_guidance', 'starter_submission_sha256')}
+    config_path.write_text(json.dumps(legacy))
+    PilotRunner(root, cfg, FakeAdapter())
+    assert json.loads(config_path.read_text()) == original
+
+    for changed in ({**legacy, 'game_config': 'changed'},
+                    {key: value for key, value in legacy.items() if key != 'game_config'},
+                    {**legacy, 'development_guidance': 'changed'},
+                    {**legacy, 'starter_submission_sha256': 'changed'}):
+        config_path.write_text(json.dumps(changed))
+        with pytest.raises(ValueError, match='cannot change a persisted pilot configuration'):
+            PilotRunner(root, cfg, FakeAdapter())
 
 
 def test_direct_only_schedule_runs_without_development(tmp_path):

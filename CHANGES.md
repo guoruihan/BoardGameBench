@@ -1,5 +1,10 @@
 # Engineering changes
 
+## 2026-11-29 — reproducible one-game L2 condition pilots
+
+- Add opt-in frozen-opponent selection, exact development guidance, validated starter submission and per-development input/output token ceilings to the Harmonies pilot runner. Pin the starter hash and publish it before development so a short iteration still has one valid evaluation game; record whether the developer actually revised it.
+- Enforce the installed-dependency allowlist for automatic starter checkpoints, and preserve resume compatibility with pilot configs predating the two optional fields. Verify 78 targeted pilot-run/GT checks plus CLI and staged-diff checks; private model routing and raw per-game traces stay in ignored outputs.
+
 ## 2026-11-29 — opt-in two-consultation Harmonies smoke
 
 - Add an opt-in program-only L2 profile that caps each match at two metered model requests, exposes a generic local consultation helper, rejects Codex handoff/early exit, and leaves existing deployment profiles unchanged.

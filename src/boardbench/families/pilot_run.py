@@ -76,6 +76,8 @@ class PilotConfig:
     control_profile: str = "L20"
     development_only: bool = False
     development_budget: Budget = DEVELOPMENT_BUDGET
+    development_guidance: str = ""
+    starter_submission_sha256: str = ""
 
     def __post_init__(self):
         if (not isinstance(self.calibration_seats, tuple) or not self.calibration_seats
@@ -92,6 +94,15 @@ class PilotConfig:
             raise ValueError("L2 requires a standalone developed-program schedule without native controls")
         if self.control_only and self.control_profile == "L2":
             raise ValueError("L2 is program-only and cannot run direct-model controls")
+        if not isinstance(self.development_guidance, str) or len(self.development_guidance) > 16000 or '\x00' in self.development_guidance:
+            raise ValueError('development_guidance must be text of at most 16000 characters')
+        if self.development_guidance and self.deployment_profiles != ('L2',):
+            raise ValueError('development_guidance requires L2')
+        starter_sha = self.starter_submission_sha256
+        if (not isinstance(starter_sha, str) or
+                (starter_sha and (self.deployment_profiles != ('L2',) or len(starter_sha) != 64
+                                  or any(c not in '0123456789abcdef' for c in starter_sha)))):
+            raise ValueError('starter_submission_sha256 requires L2 and a lowercase SHA256')
         if not 1 <= self.test_concurrency <= 4:
             raise ValueError("test concurrency must be between one and four")
         if type(self.calibration_pairs) is not int or not 1 <= self.calibration_pairs <= 1024:
@@ -310,13 +321,37 @@ class PilotRunner:
     Test callbacks never receive a checkpoint handler. No test data enters development.
     """
     def __init__(self, root: Path, config: PilotConfig, adapter: ExecutionAdapter,
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time, *, initial_submission: Path | None = None):
         self.root, self.config, self.adapter, self.clock = Path(root), config, adapter, clock
         self.root.mkdir(parents=True, exist_ok=True)
+        self.starter = self.root / 'starter_submission'
+        expected_starter = config.starter_submission_sha256
+        if initial_submission is not None:
+            initial_submission = Path(initial_submission)
+            validate_submission(initial_submission)
+            if tree_hash(initial_submission) != expected_starter:
+                raise ValueError('starter submission does not match pinned SHA256')
+            if not self.starter.exists():
+                from .pilot_snapshot import safe_snapshot
+                safe_snapshot(initial_submission, self.starter)
+        if expected_starter:
+            if not self.starter.exists():
+                raise ValueError('pinned starter submission is missing')
+            validate_submission(self.starter)
+            if tree_hash(self.starter) != expected_starter:
+                raise ValueError('pinned starter submission changed')
+        elif self.starter.exists() or initial_submission is not None:
+            raise ValueError('unconfigured starter submission')
         config_path = self.root / "config.json"
         serialized_config = json.loads(json.dumps(asdict(config)))
-        if config_path.exists() and json.loads(config_path.read_text()) != serialized_config:
-            raise ValueError("cannot change a persisted pilot configuration")
+        if config_path.exists():
+            persisted_config = json.loads(config_path.read_text())
+            # These two optional fields were added after the original pilot.
+            # Only their absence in an old record means the default value.
+            persisted_config.setdefault('development_guidance', '')
+            persisted_config.setdefault('starter_submission_sha256', '')
+            if persisted_config != serialized_config:
+                raise ValueError("cannot change a persisted pilot configuration")
         _write_json(config_path, serialized_config)
         self.state_path = self.root / "state.json"
         self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {"development": "pending", "matches": {}, "status": "pending"}
@@ -336,7 +371,9 @@ class PilotRunner:
         work, home = base / "work", base / "home"
         work.mkdir()
         home.mkdir()
-        if submission is None:
+        if submission is None and development and self.config.starter_submission_sha256:
+            shutil.copytree(self.starter, work / 'submission')
+        elif submission is None:
             blank_submission(work / "submission")
         else:
             shutil.copytree(submission, work / "submission")
@@ -349,10 +386,15 @@ class PilotRunner:
             "target_deployment": (self.config.control_profile if self.config.control_only else f"{target_profile}_C120_G0"),
             "target_budget": asdict(budget if self.config.control_only else DEPLOYMENT_BUDGETS[target_profile]),
         })
+        prompt = ((L2_DEVELOPMENT_PROMPT if two_consultations else DEVELOPMENT_PROMPT) if development
+                  else DIRECT_PROMPT if self.config.control_only else TEST_PROMPT)
+        if development and self.config.starter_submission_sha256:
+            prompt += ' A validated prior submission is available in submission/; you may keep or revise it.'
+        if development and two_consultations and self.config.development_guidance:
+            prompt += '\n\n' + self.config.development_guidance
         return PhaseContext(phase, work, home, base / "ledger.json", budget,
                             min(self.config.deadline_unix, self.clock() + budget.active_wall_seconds),
-                            (L2_DEVELOPMENT_PROMPT if two_consultations else DEVELOPMENT_PROMPT) if development
-                            else DIRECT_PROMPT if self.config.control_only else TEST_PROMPT,
+                            prompt,
                             self.checkpoints if development else None)
 
     def _run_tests(self, frozen: Path):
@@ -512,6 +554,20 @@ class PilotRunner:
         self.state["status"] = "running"
         try:
             if self.state["development"] == "pending":
+                starter_sha = self.config.starter_submission_sha256
+                if starter_sha:
+                    latest = self.checkpoints.root / 'latest.json'
+                    if latest.exists():
+                        record = json.loads(latest.read_text())
+                        if record.get('sha256') != starter_sha or record.get('sequence') != 1:
+                            raise ValueError('starter checkpoint changed before development')
+                    else:
+                        validate_submission(self.starter)
+                        installed = getattr(self.adapter, 'installed_dependencies', ())
+                        if (tree_hash(self.starter) != starter_sha or
+                                self.checkpoints.checkpoint(self.starter, installed_dependencies=installed) != starter_sha):
+                            raise ValueError('starter checkpoint does not match pinned SHA256')
+                        self._event('starter_checkpoint_published', sha256=starter_sha, before_development=True)
                 self.state["development"] = "running"
                 self._event("development_start")
                 context = self._context("development", self.config.development_budget, None, True)
@@ -539,6 +595,15 @@ class PilotRunner:
                 self._event("development_end")
             frozen = self.checkpoints.freeze()
             self.state["frozen_submission"] = str(frozen or "")
+            if self.config.starter_submission_sha256 and frozen is not None:
+                latest = json.loads((self.checkpoints.root / 'latest.json').read_text())
+                publications = latest['sequence'] - 1
+                changed = frozen.name != self.config.starter_submission_sha256
+                self.state['starter_revised'] = changed
+                self.state['developer_publications'] = publications
+                self._event('starter_result', starter_sha256=self.config.starter_submission_sha256,
+                            frozen_sha256=frozen.name, starter_revised=changed,
+                            developer_publications=publications)
             if frozen is None and not self.config.control_only:
                 self.state["status"] = "no_valid_submission"
                 self._event("no_valid_submission")
