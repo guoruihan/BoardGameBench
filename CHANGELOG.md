@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-29 — Stone Age and Toy Battle baseline progress
+
+- Stone Age round delivery beats frozen legacy and the previous round planner in independent paired play. Toy Battle improves over the prior rule-only anchor, with legacy and search comparisons still exploratory. Keep the higher anchors and the previous official pool intact.
+
 ## 2026-11-29 — specialized planning over all formal duel games
 
 - Explore full game-specific decisions and ablations across 16 tasks. Spice Road, New World, Targi and Clever exceed both the corresponding frozen legacy and prior white-box anchor on fresh paired games. Retain separate negative and complementary findings.

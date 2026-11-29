@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — sustained duel planner iteration
+
+- Add the verified Stone Age round planning/settlement policy and the improved Toy Battle white-box rollout candidate. Add full legal-game and live-state checks and record the adaptive per-game panels.
+
 ## 2026-11-29 — deeper per-game white-box planner release
 
 - Add opt-in public strategies for both Century games and Clever, a trusted round planner for Targi, legality and live-state tests, and the cross-game report. Preserve the previous official pool.
