@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-28 — direct-reasoning baseline calibration paused for token diagnosis
+
+- GPT-5.6 Sol passed native runtime acceptance. Its one-game L80 direct-control calibration used 1,449,867 input tokens over 67 requests and ended with 14 random takeover actions, so its score is excluded from strength comparison.
+- Per-request audit attributes high cumulative input to repeated CLI instructions and tool schemas, historical SDK output, and multiple context compactions. Require a compact per-decision baseline and zero takeover before comparing direct reasoning with reusable notes or tools.
+
 ## 2026-11-16 — completed Astra exploration and stronger-opponent challenge
 
 - All four Astra budget arms completed: fixed-pair agent means 90, 88.5, 91 and 92 against RL opponent means 81, 79.5, 77 and 79; all won both calibration games. These two-game samples do not establish a monotonic resource curve.

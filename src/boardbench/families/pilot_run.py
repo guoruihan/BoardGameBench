@@ -19,6 +19,7 @@ from typing import Any, Callable, Protocol
 RESUME_PROMPT = "Continue the task using the existing workspace and remaining budget. Save reusable material in submission/ and checkpoint it. You may finish when ready."
 DEVELOPMENT_PROMPT = """Develop and save reusable decision capability to maximize win rate in new Harmonies games under the supplied budgets. Read task_config.json, the rules and SDK documentation. You may play, inspect acquired history, analyze, write and run programs, build your own simulator and perform explicit parameter experiments. Activities share one development budget; no fixed order or reflection schedule is required. Access the real environment only through the SDK. Hidden state, GT implementation, opponent weights and other model services are unavailable. Do not train additional neural policy/value models or change the base model. Target deployment is L20/C120/GPU=0. Each test is independent and may use different stated budgets. Read the current observation before each real action. Save reusable notes and optional code in submission/ with manifest.json and START_HERE.md; checkpoint saves a format-validated copy. The test does not inherit your conversation. Use jobs.start for long experiments or packaging; managed tasks survive model exit within the original compute budget. Publish each runnable version with submission.publish before long reports. There is no extra model call for packaging when budgets expire. You may finish at any time."""
 TEST_PROMPT = "Play this independent Harmonies match to maximize win probability using the provided SDK, rules and task_config.json. Read submission/START_HERE.md. You may use native tools and modify files within this match. Read the current observation before each action. Only this match's stated budgets are available; no prior conversation is available. Do not train additional neural policy/value models or access hidden state, GT implementation, opponent weights or other model services."
+DIRECT_PROMPT = "Play this independent Harmonies match by choosing each non-forced action yourself. Read the provided SDK, rules and task_config.json, then obtain the current public observation and legal actions before each decision. Do not write or run a strategy program, register a program, or use earlier development notes. Use the model to choose each action. Stop if the game ends."
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,8 @@ DEPLOYMENT_BUDGETS = {
     name: Budget(1, calls, inp, out, 4096, 1200, 2, 120, 8)
     for name, calls, inp, out in (("L10", 10, 128000, 8000), ("L20", 20, 256000, 16000), ("L40", 40, 512000, 32000))
 }
+DEPLOYMENT_BUDGETS["L80"] = Budget(1, 80, 1_500_000, 100_000, 4096, 3600, 2, 300, 8,
+                                   request_timeout_seconds=180, decision_timeout_seconds=180)
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,8 @@ class PilotConfig:
     calibration_pairs: int = 5
     calibration_seats: tuple[int, ...] = (0, 1)
     include_controls: bool = True
+    control_only: bool = False
+    control_profile: str = "L20"
     development_only: bool = False
     development_budget: Budget = DEVELOPMENT_BUDGET
 
@@ -75,7 +80,9 @@ class PilotConfig:
         if (not isinstance(self.deployment_profiles, tuple) or not self.deployment_profiles
                 or any(not isinstance(profile, str) or profile not in DEPLOYMENT_BUDGETS for profile in self.deployment_profiles)
                 or len(set(self.deployment_profiles)) != len(self.deployment_profiles)):
-            raise ValueError("deployment_profiles must be a nonempty unique tuple of L10/L20/L40")
+            raise ValueError("deployment_profiles must be a nonempty unique tuple of known profiles")
+        if self.control_profile not in DEPLOYMENT_BUDGETS:
+            raise ValueError("unknown control profile")
         if not 1 <= self.test_concurrency <= 4:
             raise ValueError("test concurrency must be between one and four")
         if type(self.calibration_pairs) is not int or not 1 <= self.calibration_pairs <= 1024:
@@ -118,8 +125,8 @@ class MatchSpec:
 def default_queue(config: PilotConfig) -> list[MatchSpec]:
     return [MatchSpec(f"{arm}-{profile}-s{i}-p{seat}", profile,
                       (config.calibration_seeds[i] if config.calibration_seeds else seed_for(config.seed_namespace, "calibration", i)), seat, arm == "control")
-            for arm, profiles in (("developed", config.deployment_profiles), ("control", ("L20",)))
-            if arm != "control" or config.include_controls
+            for arm, profiles in (("developed", config.deployment_profiles), ("control", (config.control_profile,)))
+            if (arm == "control" and config.include_controls) or (arm == "developed" and not config.control_only)
             for profile in profiles for i in range(config.calibration_pairs) for seat in config.calibration_seats]
 
 
@@ -328,11 +335,12 @@ class PilotRunner:
             "phase": "development" if development else "test", "budget": asdict(budget),
             "game_config": self.config.game_config, "information": "known",
             "model_id": self.config.model_id, "reasoning_effort": self.config.reasoning_effort,
-            "target_deployment": "L20_C120_G0", "target_budget": asdict(DEPLOYMENT_BUDGETS["L20"]),
+            "target_deployment": (self.config.control_profile if self.config.control_only else "L20_C120_G0"),
+            "target_budget": asdict(budget if self.config.control_only else DEPLOYMENT_BUDGETS["L20"]),
         })
         return PhaseContext(phase, work, home, base / "ledger.json", budget,
                             min(self.config.deadline_unix, self.clock() + budget.active_wall_seconds),
-                            DEVELOPMENT_PROMPT if development else TEST_PROMPT,
+                            DEVELOPMENT_PROMPT if development else DIRECT_PROMPT if self.config.control_only else TEST_PROMPT,
                             self.checkpoints if development else None)
 
     def _run_tests(self, frozen: Path):
@@ -469,6 +477,13 @@ class PilotRunner:
                 self.state = json.loads(self.state_path.read_text())
             return self._run()
 
+    def run_control_only(self) -> dict:
+        if not self.config.control_only or not self.config.include_controls:
+            raise ValueError("control-only mode requires a control schedule")
+        if not self.state_path.exists():
+            self.state["development"] = "control_only"
+        return self.run()
+
     def _run(self) -> dict:
         if self.state["status"] in {"complete", "infrastructure_failure", "deadline", "no_valid_submission"}:
             return self.state
@@ -512,11 +527,12 @@ class PilotRunner:
                 self._event("development_end")
             frozen = self.checkpoints.freeze()
             self.state["frozen_submission"] = str(frozen or "")
-            if frozen is None:
+            if frozen is None and not self.config.control_only:
                 self.state["status"] = "no_valid_submission"
                 self._event("no_valid_submission")
                 return self.state
-            self._event("submission_frozen", sha256=frozen.name)
+            if frozen is not None:
+                self._event("submission_frozen", sha256=frozen.name)
             self._run_tests(frozen)
             if self.state["status"] != "running":
                 return self.state

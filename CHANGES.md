@@ -1,5 +1,11 @@
 # Engineering changes
 
+## 2026-11-28 — Sol direct-play token audit
+
+- Record the installed Codex CLI version in new pilot provenance rather than a historical constant.
+- Add an explicit direct-only calibration schedule and L80 diagnostic profile; keep the attempted direct game separate from developed submissions.
+- Audit the completed Sol game's per-request usage and serialized input; remove an untested higher-budget profile after the user paused further runs.
+
 ## 2026-11-16 — frozen search challenge for pilot submissions
 
 - Check the execution host's full native runtime and one supervised sandbox command before creating the challenge or dispatching any GT games; record host and preflight accounting.

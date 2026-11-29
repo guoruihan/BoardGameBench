@@ -4,6 +4,7 @@ import argparse
 from dataclasses import asdict
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import threading
 import time
@@ -26,7 +27,11 @@ def main():
     parser.add_argument('--managed-acceptance', action='store_true', help='Force a one-call native quota exit while a managed job publishes')
     parser.add_argument('--frozen-submission', type=Path,
                         help='Evaluate this existing trusted frozen checkpoint without development')
-    parser.add_argument('--deployment-profiles', nargs='+', choices=('L10', 'L20', 'L40'),
+    parser.add_argument('--control-only', action='store_true', help='Calibrate direct model play without development')
+    parser.add_argument('--control-profile', choices=('L10', 'L20', 'L40', 'L80'), default='L20')
+    parser.add_argument('--calibration-pairs', type=int, default=5)
+    parser.add_argument('--calibration-seats', type=int, nargs='+', choices=(0, 1), default=(0, 1))
+    parser.add_argument('--deployment-profiles', nargs='+', choices=('L10', 'L20', 'L40', 'L80'),
                         default=('L10', 'L20', 'L40'))
     parser.add_argument('--protocol-version')
     parser.add_argument('--model-id', choices=('gpt-6-astra','gpt-5.6-sol'), default='gpt-6-astra')
@@ -35,6 +40,8 @@ def main():
         args.acceptance = True
     if args.acceptance and args.frozen_submission:
         parser.error('--acceptance and --frozen-submission are mutually exclusive')
+    if args.control_only and (args.acceptance or args.frozen_submission):
+        parser.error('--control-only cannot combine with acceptance or frozen evaluation')
     if len(set(args.deployment_profiles)) != len(args.deployment_profiles):
         parser.error('--deployment-profiles must be unique')
     root = args.root.resolve()
@@ -42,7 +49,7 @@ def main():
     if time.time() >= args.deadline:
         raise RuntimeError('deadline already reached')
     from boardbench.families.evaluate import archive_source
-    from boardbench.families.pilot_supervisor import runtime_inventory
+    from boardbench.families.pilot_supervisor import WRAPPER, runtime_inventory
     provenance = archive_source(root)
     (root/"source_identity.json").write_text(json.dumps(provenance, indent=2))
     identity = pilot_gt.initialize(root/'gt', args.pool)
@@ -123,17 +130,22 @@ def main():
                 if (not args.managed_acceptance and not result.finished) or report['sources'].get('agent',0)+report['sources'].get('program',0)<5 or not output['checkpoint']:
                     raise RuntimeError('native acceptance did not meet all gates')
             else:
+                codex_version = subprocess.check_output(
+                    [str(WRAPPER), '--version'], text=True, timeout=15).strip()
                 config = PilotConfig(opponent_id=identity['policy_id'],opponent_sha256=identity['weights_sha256'],
-                                     environment_revision=identity['environment_source_sha256'],codex_version='0.167.0',
+                                     environment_revision=identity['environment_source_sha256'],codex_version=codex_version,
                                      deadline_unix=args.deadline, model_id=args.model_id,
                                      deployment_profiles=tuple(args.deployment_profiles),
+                                     control_only=args.control_only, control_profile=args.control_profile,
+                                     calibration_pairs=args.calibration_pairs,
+                                     calibration_seats=tuple(args.calibration_seats),
                                      **({'protocol_version': args.protocol_version} if args.protocol_version else {}),
                                      calibration_seeds=tuple(
-                                         pilot_gt.private_seed(gt.config['seed_key'],'calibration',i) for i in range(5)))
+                                         pilot_gt.private_seed(gt.config['seed_key'],'calibration',i) for i in range(args.calibration_pairs)))
                 print(json.dumps({'event':'pilot_start','deadline_unix':args.deadline,'opponent_id':identity['policy_id']}),flush=True)
                 runner = PilotRunner(root/'experiment',config,adapter)
-                result = (runner.run_frozen(args.frozen_submission) if args.frozen_submission
-                          else runner.run())
+                result = (runner.run_control_only() if args.control_only else
+                          runner.run_frozen(args.frozen_submission) if args.frozen_submission else runner.run())
                 print(json.dumps(result),flush=True)
                 from report_harmonies_pilot import summarize
                 rows, summary = summarize(root/"experiment")

@@ -35,6 +35,21 @@ def test_single_seat_shards_preserve_full_paired_schedule():
             replace(cfg, calibration_seats=seats)
 
 
+def test_direct_only_schedule_runs_without_development(tmp_path):
+    cfg = replace(config(), control_only=True, control_profile='L80',
+                  calibration_pairs=1, calibration_seats=(0,), deployment_profiles=('L80',))
+    adapter = FakeAdapter()
+    runner = PilotRunner(tmp_path, cfg, adapter)
+    assert [m.match_id for m in default_queue(cfg)] == ['control-L80-s0-p0']
+    assert runner.run_control_only()['status'] == 'complete'
+    assert not adapter.dev_calls
+    assert len(adapter.matches) == 1
+    assert adapter.matches[0][0].prompt.startswith('Play this independent Harmonies match by choosing')
+    task = json.loads((adapter.matches[0][0].workspace / 'task_config.json').read_text())
+    assert task['target_deployment'] == 'L80'
+    assert task['target_budget'] == task['budget']
+
+
 def test_checkpoints_are_explicit_format_only_and_freeze_last(tmp_path):
     submission = tmp_path / 'submission'
     blank_submission(submission)
