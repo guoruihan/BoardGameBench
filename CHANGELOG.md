@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-29 — first cross-game white-box baseline panel
+
+- Evaluate 15 rule-only candidates without model weights against frozen legacy and search references. Targi, Century: A New World and Splendor meet the exploratory positive legacy gate. Other candidates retain their individual results and are not promoted as a group.
+
 ## 2026-11-29 — harmonies candidate racing and matched-CPU result
 
 - Screen seven changes and confirm two on fresh paired seeds. Racing uses roughly half the CPU of the 1.25-second P0 setting, but a directly capped P0 delivers comparable strength at the same measured CPU and lower tail latency in this panel. Retain frozen P0 as the strength reference.

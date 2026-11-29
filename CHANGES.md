@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — game-specific public-planner candidates
+
+- Add rule-based profiles for the other 15 formal duel tasks, bounded public-belief planning, paired evaluation tooling and fixed-source result documentation. Harmonies keeps the existing P0.
+
 ## 2026-11-29 — Harmonies P0 second optimization pass
 
 - Report paired search and valuation variants, scenario batch counts, and actual CPU and tail latency. Retain local frozen artifacts for the paired racing candidate.
