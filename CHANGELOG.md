@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-29 — high-level strategy hypothesis sharpened
+
+- After two online card-choice consultations changed actions but yielded no direct terminal card points, the next mechanism test targets Agent-designed persistent planning over observed cards, remaining public deck and board layout. The Agent chooses its memory representation, consultation trigger and grounding; a low-level objective hook must first prove it changes later legal choices on public states. This is a protocol refinement, not a completed model result.
+
 ## 2026-11-29 — GPT-6.2 autonomous consultation condition found
 
 - In five exploratory Harmonies settings with one evaluation game each, all five games completed naturally. Two full-source development settings and one specific-goal wrapper setting used zero online calls. A generic Python strategic wrapper over a frozen prior local planner made one voluntary consultation against legacy and one with the identical frozen submission against search_180; both replies changed legal actions. The search opponent's relative strength is unverified.

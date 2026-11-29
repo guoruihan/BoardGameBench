@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — persistent open strategic-plan contract
+
+- Clarify the V2 open-interface documentation after the one-game action-impact audit: Agent-authored strategic memory must feed later low-level decisions through a generic bounded objective hook, with public-state sensitivity checked before paid runs. Update stale online-runtime status without claiming frozen RL/search fusion.
+
 ## 2026-11-29 — reproducible one-game L2 condition pilots
 
 - Add opt-in frozen-opponent selection, exact development guidance, validated starter submission and per-development input/output token ceilings to the Harmonies pilot runner. Pin the starter hash and publish it before development so a short iteration still has one valid evaluation game; record whether the developer actually revised it.
