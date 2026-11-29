@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-29 — GPT-6.2 multi-task feasibility setting selected
+
+- Preselect Harmonies, Century: Spice Road and Stone Age as three separate open-interface development tasks; pair two new seeds and both seats per game across frozen-core, independent zero-call, same-submission online-off and online-on conditions.
+- Treat the 48-match panel as a task-validity and cost screen. No GPT-6.2 call, model result or capability claim has been produced; trusted online tool access, route identity and per-task cost must pass preflight first.
+
 ## 2026-11-29 — first open-interface comparability calibration
 
 - Separate frozen-core, strong zero-call developer, same-adapter no-call and sparse-online conditions; require exact paired seeds/seats, complete outcome accounting and measured costs before formal claims.

@@ -7,7 +7,9 @@
 
 ## 当前优先问题（2026-11-29）
 
-按[Agent 自主设计稀疏局内战略接口](Agent_Designed_Strategic_Interface_zh.md)，先验证：给定冻结底层 RL／搜索能力和有限开发及在线预算，Agent 能否自行设计融合接口，并通过少量局内模型参与改善完整对局胜点。[比较方案与第一轮可比性标定](Open_Strategic_Interface_Experiment_Design_zh.md)记录了已有基线、无模型轨迹／成本试跑和下一步验收；[预设模式的固定接口](Budgeted_InGame_Strategist_Design_zh.md)保留为机制对照。首轮候选是官方双人 Harmonies；在线工具代理和模型对局仍未完成。
+按[Agent 自主设计稀疏局内战略接口](Agent_Designed_Strategic_Interface_zh.md)，先验证：给定冻结底层 RL／搜索能力和有限开发及在线预算，Agent 能否自行设计融合接口，并通过少量局内模型参与改善完整对局胜点。[比较方案与第一轮可比性标定](Open_Strategic_Interface_Experiment_Design_zh.md)记录了已有基线、无模型轨迹／成本试跑和下一步验收；[预设模式的固定接口](Budgeted_InGame_Strategist_Design_zh.md)保留为机制对照。已有单游戏基础试跑在官方双人 Harmonies 完成；在线工具代理和模型对局仍未完成。
+
+现拟按[GPT-6.2 三游戏可行性试验](GPT62_Three_Game_Feasibility_Pilot_zh.md)把 Harmonies、Century: Spice Road 与 Stone Age 设为独立任务，每款仅用两对新评测种子换位试跑。须先验收可信咨询／工具代理和实际模型路由；当前尚无 GPT-6.2 局内结果。
 
 ## 保留的局外开发路线
 

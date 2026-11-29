@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — GPT-6.2 three-game feasibility protocol
+
+- Document a bounded, three-game GPT-6.2 pilot with a zero-cost broker gate, at most two paid preflight requests (development and in-game consultation), two paired evaluation seeds per game and full online-on/off cost accounting. This is a protocol only; the trusted online broker and GPT-6.2 route remain unverified.
+
 ## 2026-11-29 — open strategic-interface feasibility probes
 
 - Add a read-only Harmonies trace probe that checks action legality, frozen-policy replay and same-public-state proposal divergence from archived or new development trajectories.
