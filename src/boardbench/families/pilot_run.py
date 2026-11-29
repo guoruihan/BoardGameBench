@@ -18,6 +18,9 @@ from typing import Any, Callable, Protocol
 
 RESUME_PROMPT = "Continue the task using the existing workspace and remaining budget. Save reusable material in submission/ and checkpoint it. You may finish when ready."
 DEVELOPMENT_PROMPT = """Develop and save reusable decision capability to maximize win rate in new Harmonies games under the supplied budgets. Read task_config.json, the rules and SDK documentation. You may play, inspect acquired history, analyze, write and run programs, build your own simulator and perform explicit parameter experiments. Activities share one development budget; no fixed order or reflection schedule is required. Access the real environment only through the SDK. Hidden state, GT implementation, opponent weights and other model services are unavailable. Do not train additional neural policy/value models or change the base model. Target deployment is L20/C120/GPU=0. Each test is independent and may use different stated budgets. Read the current observation before each real action. Save reusable notes and optional code in submission/ with manifest.json and START_HERE.md; checkpoint saves a format-validated copy. The test does not inherit your conversation. Use jobs.start for long experiments or packaging; managed tasks survive model exit within the original compute budget. Publish each runnable version with submission.publish before long reports. There is no extra model call for packaging when budgets expire. You may finish at any time."""
+L2_DEVELOPMENT_PROMPT = DEVELOPMENT_PROMPT.replace(
+    "Target deployment is L20/C120/GPU=0.", "Target deployment is L2/C120/GPU=0."
+) + " Submit an autonomous program: in each test game it may ask the metered model for help at most twice, and you decide when to ask, what to ask, and how to use the replies; your program makes all other moves without model help and must not hand control to Codex."
 TEST_PROMPT = "Play this independent Harmonies match to maximize win probability using the provided SDK, rules and task_config.json. Read submission/START_HERE.md. You may use native tools and modify files within this match. Read the current observation before each action. Only this match's stated budgets are available; no prior conversation is available. Do not train additional neural policy/value models or access hidden state, GT implementation, opponent weights or other model services."
 DIRECT_PROMPT = "Play this independent Harmonies match by choosing each non-forced action yourself. Read the provided SDK, rules and task_config.json, then obtain the current public observation and legal actions before each decision. Do not write or run a strategy program, register a program, or use earlier development notes. Use the model to choose each action. Stop if the game ends."
 
@@ -47,6 +50,8 @@ DEPLOYMENT_BUDGETS = {
 }
 DEPLOYMENT_BUDGETS["L80"] = Budget(1, 80, 1_500_000, 100_000, 4096, 3600, 2, 300, 8,
                                    request_timeout_seconds=180, decision_timeout_seconds=180)
+DEPLOYMENT_BUDGETS["L2"] = Budget(1, 2, 32_000, 8_000, 4096, 1200, 2, 120, 8,
+                                  max_input_tokens_per_request=16_000, decision_timeout_seconds=180)
 
 
 @dataclass(frozen=True)
@@ -83,6 +88,10 @@ class PilotConfig:
             raise ValueError("deployment_profiles must be a nonempty unique tuple of known profiles")
         if self.control_profile not in DEPLOYMENT_BUDGETS:
             raise ValueError("unknown control profile")
+        if "L2" in self.deployment_profiles and (self.deployment_profiles != ("L2",) or self.include_controls or self.control_only):
+            raise ValueError("L2 requires a standalone developed-program schedule without native controls")
+        if self.control_only and self.control_profile == "L2":
+            raise ValueError("L2 is program-only and cannot run direct-model controls")
         if not 1 <= self.test_concurrency <= 4:
             raise ValueError("test concurrency must be between one and four")
         if type(self.calibration_pairs) is not int or not 1 <= self.calibration_pairs <= 1024:
@@ -102,7 +111,7 @@ class PilotConfig:
                 raise ValueError("provenance must be resolved before preparing the pilot")
         if len(self.opponent_sha256) != 64 or any(c not in "0123456789abcdef" for c in self.opponent_sha256):
             raise ValueError("opponent_sha256 must be a lowercase SHA256")
-        if self.model_id not in {"gpt-6-astra", "gpt-5.6-sol"} or self.reasoning_effort != "medium":
+        if self.model_id not in {"gpt-6-astra", "gpt-5.6-sol", "gpt-6.2-astra"} or self.reasoning_effort != "medium":
             raise ValueError("this pilot requires a supported model with medium reasoning")
 
 
@@ -331,16 +340,19 @@ class PilotRunner:
             blank_submission(work / "submission")
         else:
             shutil.copytree(submission, work / "submission")
+        two_consultations = not self.config.control_only and self.config.deployment_profiles == ("L2",)
+        target_profile = "L2" if two_consultations else "L20"
         _write_json(work / "task_config.json", {
             "phase": "development" if development else "test", "budget": asdict(budget),
             "game_config": self.config.game_config, "information": "known",
             "model_id": self.config.model_id, "reasoning_effort": self.config.reasoning_effort,
-            "target_deployment": (self.config.control_profile if self.config.control_only else "L20_C120_G0"),
-            "target_budget": asdict(budget if self.config.control_only else DEPLOYMENT_BUDGETS["L20"]),
+            "target_deployment": (self.config.control_profile if self.config.control_only else f"{target_profile}_C120_G0"),
+            "target_budget": asdict(budget if self.config.control_only else DEPLOYMENT_BUDGETS[target_profile]),
         })
         return PhaseContext(phase, work, home, base / "ledger.json", budget,
                             min(self.config.deadline_unix, self.clock() + budget.active_wall_seconds),
-                            DEVELOPMENT_PROMPT if development else DIRECT_PROMPT if self.config.control_only else TEST_PROMPT,
+                            (L2_DEVELOPMENT_PROMPT if two_consultations else DEVELOPMENT_PROMPT) if development
+                            else DIRECT_PROMPT if self.config.control_only else TEST_PROMPT,
                             self.checkpoints if development else None)
 
     def _run_tests(self, frozen: Path):
@@ -569,7 +581,39 @@ def register_program(entry): return request('register_program',entry=entry)
 '''
 
 
-def prepare_public_material(destination: Path, sdk_client: Path, rules_files: list[Path]):
+_MODEL_SDK = '''"""One metered model consultation; send only public game information."""
+import json, os
+from pilot_client import PilotError, _UnixConnection
+
+def ask(prompt, max_output_tokens=1024):
+    if not isinstance(prompt, str) or not prompt or type(max_output_tokens) is not int or max_output_tokens < 1:
+        raise ValueError('invalid_model_request')
+    connection = _UnixConnection(os.environ['PILOT_MODEL_SOCKET'],
+                                 float(os.environ.get('PILOT_MODEL_TIMEOUT', '120')))
+    try:
+        connection.request('POST', '/v1/responses', json.dumps(dict(
+            model=os.environ['PILOT_MODEL_ID'], input=prompt,
+            max_output_tokens=max_output_tokens, stream=False)), headers={
+            'Authorization': 'Bearer ' + os.environ['PILOT_MODEL_TOKEN'],
+            'Content-Type': 'application/json'})
+        reply = connection.getresponse()
+        status, result = reply.status, json.loads(reply.read())
+    finally:
+        connection.close()
+    if status != 200 or result.get('error'):
+        raise PilotError(result)
+    text = result.get('output_text')
+    if not isinstance(text, str) or not text:
+        text = '\\n'.join(part['text'] for item in result.get('output', [])
+                         for part in item.get('content', [])
+                         if part.get('type') == 'output_text' and isinstance(part.get('text'), str))
+    if not text:
+        raise PilotError(dict(error='model_returned_no_text'))
+    return text
+'''
+
+
+def prepare_public_material(destination: Path, sdk_client: Path, rules_files: list[Path], *, two_consultations=False):
     """Copy only explicitly selected public material; never mount repository dirs."""
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=False)
@@ -577,6 +621,8 @@ def prepare_public_material(destination: Path, sdk_client: Path, rules_files: li
     (destination / "pilot_control.py").write_text(_CONTROL_SDK)
     (destination / 'jobs.py').write_text("from pilot_control import request\ndef start(argv): return request('jobs_start',argv=argv)['job_id']\ndef status(job_id=None): return request('jobs_status',job_id=job_id)\ndef output(job_id,stream='stdout',offset=0): return request('jobs_output',job_id=job_id,stream=stream,offset=offset)\n")
     (destination / 'submission.py').write_text("from pilot_control import request\ndef publish(directory='submission',entrypoint=None): return request('publish',directory=directory,entrypoint=entrypoint)\n")
+    if two_consultations:
+        (destination / 'pilot_model.py').write_text(_MODEL_SDK)
     rules = destination / "rules"
     rules.mkdir()
     for source in rules_files:
@@ -617,6 +663,12 @@ def prepare_public_material(destination: Path, sdk_client: Path, rules_files: li
         "as a relative file path within submission/. Optional fallback_entry is also a relative "
         "file path. Only preinstalled declared dependencies may be used. Code is optional. "
         "No hidden files, credentials or session directories belong in the submission.\n"
+        + ("\nL2 program deployment: `from pilot_model import ask, PilotError; advice = ask(prompt)` sends "
+           "one metered request and returns plain text. You choose when to call, what public "
+           "information to send, and how to use the reply. At most two requests are admitted "
+           "per match; unused requests are fine. Catch PilotError and continue with your own "
+           "legal policy. Do not print NEED_AGENT: the L2 runner requires your program to "
+           "finish the match itself.\n" if two_consultations else "")
     )
 
 
@@ -634,7 +686,7 @@ class NativePilotAdapter:
                  gateway_status: Callable[[str], dict], supervisor=None,
                  installed_dependencies: tuple[str, ...] = (), test_concurrency: int = 4,
                  development_phase: str = "development", model_id: str = "gpt-6-astra", gateway_close=None):
-        if model_id not in {"gpt-6-astra", "gpt-5.6-sol"}:
+        if model_id not in {"gpt-6-astra", "gpt-5.6-sol", "gpt-6.2-astra"}:
             raise ValueError("unsupported pilot model")
         self.model_id = model_id
         self.gateway_close = gateway_close
@@ -886,7 +938,10 @@ stream_max_retries = 0
                      'PILOT_GT_TIMEOUT': str(context.budget.request_timeout_seconds +
                          (getattr(self.gt,'config',{}).get('opponent_budget_seconds') or 0)),
                      'PILOT_GT_TOKEN': credentials['token'], 'PILOT_GT_GENERATION': str(credentials['generation']),
-                     'PILOT_MODEL_TOKEN': record['gateway_token'], 'PILOT_CONTROL_SOCKET': '/run/bench/control.sock',
+                     'PILOT_MODEL_TOKEN': record['gateway_token'],
+                     'PILOT_MODEL_SOCKET': '/run/bench/gateway.sock', 'PILOT_MODEL_ID': self.model_id,
+                     'PILOT_MODEL_TIMEOUT': str(context.budget.request_timeout_seconds),
+                     'PILOT_CONTROL_SOCKET': '/run/bench/control.sock',
                      'PILOT_CONTROL_TOKEN': control_token},
                 stdin=b'' if program else (context.prompt + '\nRead /bench/SDK.md and /bench/rules/.').encode(),
                 stop_requested=stop_requested,
@@ -1129,6 +1184,9 @@ stream_max_retries = 0
             remaining = gateway.get('remaining', {})
             return not gateway.get('frozen') and all(remaining.get(key, 0) > 0 for key in ('calls', 'input_tokens', 'output_tokens'))
 
+        if match.profile == "L2" and manifest['entry_mode'] != 'program':
+            return finalize('agent_failure')
+
         while self.gt.report(rid)['status'] == 'active':
             limit = local_limit()
             if limit:
@@ -1184,6 +1242,8 @@ stream_max_retries = 0
                     continue
                 break
             if result.reason == 'decision_timeout':
+                if match.profile == "L2":
+                    return finalize('agent_failure')
                 self.gt.fallback(rid, reason='decision_timeout', finish=False)
                 if self.gt.report(rid)['status'] != 'active':
                     return finalize()
@@ -1192,6 +1252,11 @@ stream_max_retries = 0
                     continue
                 break
             if program is not None:
+                if match.profile == "L2":
+                    # In the two-request arm the program must consult the
+                    # metered gateway directly. Exiting early cannot resume a
+                    # Codex controller or receive free fallback moves.
+                    return finalize('agent_failure')
                 # NEED_AGENT is a voluntary handoff, not an invalid move or
                 # failed process. Other normal program exits use default takeover.
                 needs_agent = any(line.strip() == 'NEED_AGENT' for line in Path(result.stdout_path).read_text().splitlines())
@@ -1213,6 +1278,8 @@ stream_max_retries = 0
             # Normal CLI final output with an active game resumes this exact
             # session; it is not a fresh match, quota reset or infrastructure retry.
 
+        if match.profile == "L2" and self.gt.report(rid)['status'] == 'active':
+            return finalize('agent_failure')
         # Default moves run in trusted GT, never generate extra model calls and
         # cannot finish a game for free after cumulative CPU/wall exhaustion.
         while self.gt.report(rid)['status'] == 'active':

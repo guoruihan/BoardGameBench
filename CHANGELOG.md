@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-29 — GPT-6.2 two-consultation Harmonies smoke completed
+
+- In one 30-minute-capped Codex CLI / GPT-6.2-Astra medium development, the agent published an autonomous program. Four new paired-seat Harmonies matches all completed naturally and won against frozen legacy, with zero online model requests and zero random takeover.
+- The pilot demonstrates deliverable offline program construction under its resources, not a benefit from two in-game consultations. Two seed pairs and one opponent cannot establish stable playing strength; preserve the full usage, failed route preflight and successful one-generation acceptance in ignored local artifacts.
+
 ## 2026-11-29 — GPT-6.2 multi-task feasibility setting selected
 
 - Preselect Harmonies, Century: Spice Road and Stone Age as three separate open-interface development tasks; pair two new seeds and both seats per game across frozen-core, independent zero-call, same-submission online-off and online-on conditions.

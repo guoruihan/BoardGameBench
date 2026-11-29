@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the calibrated isolated native-agent pilot. Private routing stays external."""
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 from pathlib import Path
 import subprocess
@@ -12,8 +12,16 @@ import time
 from boardbench.families import pilot_gt, pilot_gateway
 from boardbench.families.pilot_run import (
     NativePilotAdapter, PilotConfig, PilotRunner, PhaseContext, Budget, Checkpoints,
-    blank_submission, prepare_public_material, export_known_catalog, gateway_callbacks,
+    DEVELOPMENT_BUDGET, blank_submission, prepare_public_material, export_known_catalog, gateway_callbacks,
 )
+
+
+def development_budget_for_minutes(minutes):
+    if minutes is None:
+        return DEVELOPMENT_BUDGET
+    if type(minutes) is not int or not 1 <= minutes <= DEVELOPMENT_BUDGET.active_wall_seconds // 60:
+        raise ValueError('development minutes must be between 1 and 120')
+    return replace(DEVELOPMENT_BUDGET, active_wall_seconds=minutes * 60)
 
 
 def main():
@@ -28,13 +36,15 @@ def main():
     parser.add_argument('--frozen-submission', type=Path,
                         help='Evaluate this existing trusted frozen checkpoint without development')
     parser.add_argument('--control-only', action='store_true', help='Calibrate direct model play without development')
+    parser.add_argument('--no-controls', action='store_true', help='Skip the separate direct-model control arm')
     parser.add_argument('--control-profile', choices=('L10', 'L20', 'L40', 'L80'), default='L20')
     parser.add_argument('--calibration-pairs', type=int, default=5)
+    parser.add_argument('--development-minutes', type=int, help='Cap active Agent development wall time; default is the existing two hours')
     parser.add_argument('--calibration-seats', type=int, nargs='+', choices=(0, 1), default=(0, 1))
-    parser.add_argument('--deployment-profiles', nargs='+', choices=('L10', 'L20', 'L40', 'L80'),
+    parser.add_argument('--deployment-profiles', nargs='+', choices=('L10', 'L20', 'L40', 'L80', 'L2'),
                         default=('L10', 'L20', 'L40'))
     parser.add_argument('--protocol-version')
-    parser.add_argument('--model-id', choices=('gpt-6-astra','gpt-5.6-sol'), default='gpt-6-astra')
+    parser.add_argument('--model-id', choices=('gpt-6-astra','gpt-5.6-sol','gpt-6.2-astra'), default='gpt-6-astra')
     args = parser.parse_args()
     if args.managed_acceptance:
         args.acceptance = True
@@ -42,8 +52,14 @@ def main():
         parser.error('--acceptance and --frozen-submission are mutually exclusive')
     if args.control_only and (args.acceptance or args.frozen_submission):
         parser.error('--control-only cannot combine with acceptance or frozen evaluation')
+    if args.control_only and args.no_controls:
+        parser.error('--control-only and --no-controls are mutually exclusive')
     if len(set(args.deployment_profiles)) != len(args.deployment_profiles):
         parser.error('--deployment-profiles must be unique')
+    try:
+        development_budget = development_budget_for_minutes(args.development_minutes)
+    except ValueError as error:
+        parser.error(str(error))
     root = args.root.resolve()
     root.mkdir(parents=True, exist_ok=False, mode=0o700)
     if time.time() >= args.deadline:
@@ -66,7 +82,8 @@ def main():
         for server in servers:
             threading.Thread(target=server.serve_forever, daemon=True).start()
         sdk = root/'public'
-        prepare_public_material(sdk, Path(pilot_gt.__file__).with_name('pilot_client.py'), [args.rules])
+        prepare_public_material(sdk, Path(pilot_gt.__file__).with_name('pilot_client.py'), [args.rules],
+                                two_consultations=args.deployment_profiles == ['L2'] and not args.control_only)
         export_known_catalog(sdk/'rules')
         account, status = gateway_callbacks(gateway)
         adapter = NativePilotAdapter(gt_service=gt, gt_socket=gt_socket, gateway_socket=model_socket,
@@ -136,9 +153,11 @@ def main():
                                      environment_revision=identity['environment_source_sha256'],codex_version=codex_version,
                                      deadline_unix=args.deadline, model_id=args.model_id,
                                      deployment_profiles=tuple(args.deployment_profiles),
+                                     include_controls=not args.no_controls,
                                      control_only=args.control_only, control_profile=args.control_profile,
                                      calibration_pairs=args.calibration_pairs,
                                      calibration_seats=tuple(args.calibration_seats),
+                                     development_budget=development_budget,
                                      **({'protocol_version': args.protocol_version} if args.protocol_version else {}),
                                      calibration_seeds=tuple(
                                          pilot_gt.private_seed(gt.config['seed_key'],'calibration',i) for i in range(args.calibration_pairs)))

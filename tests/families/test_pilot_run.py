@@ -35,6 +35,117 @@ def test_single_seat_shards_preserve_full_paired_schedule():
             replace(cfg, calibration_seats=seats)
 
 
+def test_l2_program_trial_is_opt_in_and_visible_to_developer(tmp_path):
+    from boardbench.families.pilot_run import DEPLOYMENT_BUDGETS, prepare_public_material
+    from boardbench.families import pilot_client
+    cfg = replace(config(), model_id='gpt-6.2-astra', deployment_profiles=('L2',),
+                  include_controls=False, calibration_pairs=1)
+    queue = default_queue(cfg)
+    assert [(m.profile, m.seat, m.control) for m in queue] == [('L2', 0, False), ('L2', 1, False)]
+    budget = DEPLOYMENT_BUDGETS['L2']
+    assert (budget.max_model_requests, budget.max_input_tokens,
+            budget.max_output_tokens, budget.max_input_tokens_per_request) == (2, 32000, 8000, 16000)
+    assert budget.decision_timeout_seconds >= budget.request_timeout_seconds + 60
+    runner = PilotRunner(tmp_path / 'run', cfg, FakeAdapter())
+    context = runner._context('development', cfg.development_budget, None, development=True)
+    task = json.loads((context.workspace / 'task_config.json').read_text())
+    assert task['target_deployment'] == 'L2_C120_G0'
+    assert task['target_budget']['max_model_requests'] == 2
+    assert 'at most twice' in context.prompt and 'you decide when to ask' in context.prompt
+    rules = tmp_path / 'rules.md'; rules.write_text('public rules')
+    public = tmp_path / 'public'
+    prepare_public_material(public, pilot_client.__file__, [rules], two_consultations=True)
+    compile((public / 'pilot_model.py').read_text(), 'pilot_model.py', 'exec')
+    assert 'pilot_model import ask' in (public / 'SDK.md').read_text()
+    for changes in (dict(include_controls=True), dict(deployment_profiles=('L2', 'L20')),
+                    dict(control_only=True, include_controls=False)):
+        with pytest.raises(ValueError, match='L2'):
+            replace(cfg, **changes)
+
+
+def test_l2_gateway_hard_caps_actual_model_requests(tmp_path, monkeypatch):
+    from boardbench.families import pilot_gateway
+    from boardbench.families.pilot_run import DEPLOYMENT_BUDGETS, gateway_callbacks
+    gateway = pilot_gateway.Gateway(tmp_path / 'gateway', dict(
+        base_url='http://invalid.example/v1', api_key='test-only', model='gpt-6.2-astra', reasoning_effort='medium'))
+    try:
+        monkeypatch.setattr(gateway, 'count_upstream', lambda body: (100, 'test'))
+        account, status = gateway_callbacks(gateway)
+        token = account('test-l2', DEPLOYMENT_BUDGETS['L2'])
+        for _ in range(2):
+            request_id, body = gateway.reserve(token, dict(input='public observation', max_output_tokens=100))
+            assert body['model'] == 'gpt-6.2-astra'
+            gateway.settle(request_id, dict(input_tokens=100, output_tokens=10))
+        assert status('test-l2')['usage']['calls'] == 2
+        with pytest.raises(pilot_gateway.GatewayError, match='calls'):
+            gateway.reserve(token, dict(input='third request', max_output_tokens=100))
+    finally:
+        gateway.close()
+
+
+def test_l2_public_helper_uses_only_local_metered_socket(tmp_path, monkeypatch):
+    import importlib.util
+    import socketserver
+    import threading
+    from http.server import BaseHTTPRequestHandler
+    from boardbench.families import pilot_client
+    from boardbench.families.pilot_run import prepare_public_material
+
+    rules = tmp_path / 'rules.md'; rules.write_text('public rules')
+    public = tmp_path / 'public'
+    prepare_public_material(public, pilot_client.__file__, [rules], two_consultations=True)
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_): pass
+
+        def do_POST(self):
+            seen.append((self.path, self.headers.get('Authorization'),
+                         json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
+            payload = json.dumps({'output': [{'content': [{'type': 'output_text', 'text': 'save the call'}]}]}).encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    class Server(socketserver.UnixStreamServer): pass
+
+    socket_path = tmp_path / 'model.sock'
+    with Server(str(socket_path), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        monkeypatch.syspath_prepend(str(public))
+        monkeypatch.setenv('PILOT_MODEL_SOCKET', str(socket_path))
+        monkeypatch.setenv('PILOT_MODEL_ID', 'gpt-6.2-astra')
+        monkeypatch.setenv('PILOT_MODEL_TOKEN', 'test-token')
+        spec = importlib.util.spec_from_file_location('l2_public_helper', public / 'pilot_model.py')
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        assert helper.ask('public observation only', max_output_tokens=256) == 'save the call'
+        server.shutdown()
+        thread.join(timeout=3)
+    assert seen == [('/v1/responses', 'Bearer test-token', dict(
+        model='gpt-6.2-astra', input='public observation only', max_output_tokens=256, stream=False))]
+
+
+def test_short_development_window_preserves_other_budget_limits():
+    import importlib.util
+    from pathlib import Path
+    from boardbench.families.pilot_run import DEVELOPMENT_BUDGET
+
+    script = Path(__file__).resolve().parents[2] / 'scripts' / 'run_harmonies_pilot.py'
+    spec = importlib.util.spec_from_file_location('run_harmonies_pilot_l2_test', script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    short = module.development_budget_for_minutes(30)
+    assert short.active_wall_seconds == 1800
+    assert replace(short, active_wall_seconds=DEVELOPMENT_BUDGET.active_wall_seconds) == DEVELOPMENT_BUDGET
+    assert module.development_budget_for_minutes(None) == DEVELOPMENT_BUDGET
+    for invalid in (0, -1, 121):
+        with pytest.raises(ValueError, match='development minutes'):
+            module.development_budget_for_minutes(invalid)
+
+
 def test_direct_only_schedule_runs_without_development(tmp_path):
     cfg = replace(config(), control_only=True, control_profile='L80',
                   calibration_pairs=1, calibration_seats=(0,), deployment_profiles=('L80',))
@@ -276,7 +387,7 @@ def test_explicit_calibration_seeds_persist_as_json(tmp_path):
     assert PilotRunner(tmp_path, custom, adapter).run()['status'] == 'complete'
 
 
-def native_match_harness(tmp_path, monkeypatch, steps, *, program_mode=False, fallback=False):
+def native_match_harness(tmp_path, monkeypatch, steps, *, program_mode=False, fallback=False, profile='L10'):
     import sys
     import types
     from dataclasses import dataclass
@@ -305,8 +416,8 @@ def native_match_harness(tmp_path, monkeypatch, steps, *, program_mode=False, fa
 
     monkeypatch.setitem(sys.modules, 'boardbench.families.pilot_gt', types.SimpleNamespace(private_seed=lambda *args: 42))
     runner = PilotRunner(tmp_path, replace(config(), calibration_seeds=(42, 43, 44, 45, 46)), FakeAdapter())
-    match = default_queue(runner.config)[0]
-    context = runner._context(match.match_id, DEPLOYMENT_BUDGETS['L10'], None)
+    match = replace(default_queue(runner.config)[0], profile=profile)
+    context = runner._context(match.match_id, DEPLOYMENT_BUDGETS[profile], None)
     manifest = json.loads((context.workspace / 'submission' / 'manifest.json').read_text())
     if fallback or program_mode:
         (context.workspace / 'submission' / 'policy.py').write_text('pass')
@@ -316,6 +427,7 @@ def native_match_harness(tmp_path, monkeypatch, steps, *, program_mode=False, fa
         (context.workspace / 'submission' / 'manifest.json').write_text(json.dumps(manifest))
     context.ledger_path.write_text(json.dumps({'cpu_seconds': 0, 'active_wall_seconds': 0}))
     adapter = NativePilotAdapter.__new__(NativePilotAdapter)
+    adapter.model_id = 'gpt-6-astra'
     adapter.gt = GT()
     gateway = {'remaining': {'calls': 10, 'input_tokens': 128000, 'output_tokens': 8000}, 'frozen': False}
     adapter.gateway_status = lambda _: gateway
@@ -394,6 +506,28 @@ def test_program_need_agent_uses_available_model_budget(tmp_path, monkeypatch):
     assert adapter.gt.fallbacks == 0
 
 
+@pytest.mark.parametrize('program_mode,step,expected_executions', [
+    (False, {}, 0),
+    (True, {'need_agent': True}, 1),
+    (True, {'reason': 'decision_timeout'}, 1),
+])
+def test_l2_never_hands_off_or_uses_random_takeover(tmp_path, monkeypatch, program_mode, step, expected_executions):
+    adapter, context, match, executions = native_match_harness(
+        tmp_path, monkeypatch, [step], program_mode=program_mode, profile='L2')
+    result = adapter._run_match(context, match)
+    assert result['status'] == 'agent_failure' and result['win_points'] == 0
+    assert len(executions) == expected_executions and adapter.gt.fallbacks == 0
+    assert all(kwargs['program'] == 'submission/policy.py' for _, kwargs in executions)
+
+
+def test_l2_complete_program_needs_no_native_model_controller(tmp_path, monkeypatch):
+    adapter, context, match, executions = native_match_harness(
+        tmp_path, monkeypatch, [{'complete': True}], program_mode=True, profile='L2')
+    assert adapter._run_match(context, match)['status'] == 'complete'
+    assert len(executions) == 1 and executions[0][1]['program'] == 'submission/policy.py'
+    assert adapter.gt.fallbacks == 0
+
+
 def test_decision_timeout_does_not_reset_on_session_resume(tmp_path, monkeypatch):
     import sys
     import types
@@ -469,6 +603,7 @@ def development_quota_harness(tmp_path, *, register=True, initial_quota=False,
     (context.workspace / 'submission' / 'policy.py').write_text('pass')
     context.ledger_path.write_text(json.dumps({'cpu_seconds': 0, 'active_wall_seconds': 0}))
     adapter = NativePilotAdapter.__new__(NativePilotAdapter)
+    adapter.model_id = 'gpt-6-astra'
     adapter.gt = GT()
     record = {'gt': {'run_id': 'same-run', 'token': 'old-lease', 'generation': 1},
               'registered_program': 'submission/policy.py' if register else None, 'finished': False}
@@ -655,6 +790,7 @@ def settlement_harness(tmp_path, monkeypatch, statuses, *, wall=10, deadline=Non
     monkeypatch.setattr(module.time, 'monotonic', clock.monotonic)
     monkeypatch.setattr(module.time, 'sleep', clock.sleep)
     adapter = NativePilotAdapter.__new__(NativePilotAdapter)
+    adapter.model_id = 'gpt-6-astra'
     calls = []
     def status(phase):
         calls.append(phase)

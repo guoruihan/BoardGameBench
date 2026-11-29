@@ -1,5 +1,11 @@
 # Engineering changes
 
+## 2026-11-29 — opt-in two-consultation Harmonies smoke
+
+- Add an opt-in program-only L2 profile that caps each match at two metered model requests, exposes a generic local consultation helper, rejects Codex handoff/early exit, and leaves existing deployment profiles unchanged.
+- Allow a bounded development duration and a no-direct-control schedule for the first GPT-6.2-Astra smoke; no private route or credentials enter Git.
+- Verify 100 targeted pilot-run/gateway checks and real wrapper/socket acceptance; retain the denied zero-generation route attempt and the successful one-generation model acceptance as separate ignored local ledgers.
+
 ## 2026-11-29 — GPT-6.2 three-game feasibility protocol
 
 - Document a bounded, three-game GPT-6.2 pilot with a zero-cost broker gate, at most two paid preflight requests (development and in-game consultation), two paired evaluation seeds per game and full online-on/off cost accounting. This is a protocol only; the trusted online broker and GPT-6.2 route remain unverified.
