@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-29 — first open-interface comparability calibration
+
+- Separate frozen-core, strong zero-call developer, same-adapter no-call and sparse-online conditions; require exact paired seeds/seats, complete outcome accounting and measured costs before formal claims.
+- On four new paired Harmonies development seeds, eight fast-policy and eight 30-second-search matches completed. Archived/new public-state probes found legal action disagreement and exact frozen-action replay, while short search often fell back; this establishes control/cost feasibility, not online LM value or a strength ranking.
+
 ## 2026-11-29 — open agent-designed strategic interface selected
 
 - Refine the V2 main question to whether an Agent can design and deploy its own sparse in-game interface to frozen local RL/search under matched development and online budgets.

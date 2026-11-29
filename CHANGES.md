@@ -1,5 +1,10 @@
 # Engineering changes
 
+## 2026-11-29 — open strategic-interface feasibility probes
+
+- Add a read-only Harmonies trace probe that checks action legality, frozen-policy replay and same-public-state proposal divergence from archived or new development trajectories.
+- Record a staged open-interface comparison and acceptance protocol, with actual no-model trace/search-cost pilot outcomes and explicit limits. Keep raw trajectories, match results and budgets in ignored outputs.
+
 ## 2026-11-29 — open strategic-interface task design
 
 - Document an open agent-authored adapter and sparse online consultation contract over frozen RL/search tools, including a no-online-model ablation and deterministic fallback.

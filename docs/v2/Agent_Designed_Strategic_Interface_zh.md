@@ -1,6 +1,6 @@
 # V2 主线草案：Agent 自主设计稀疏局内战略接口
 
-状态：2026-11-29 的开放任务设计；**尚未实现所需的在线策略工具代理，也没有运行新实验**。本设计接续[固定接口草案](Budgeted_InGame_Strategist_Design_zh.md)，把其中预设的 `animal/terrain/balanced` 模式和首回合强制咨询改为可选择的机制对照。规则、冻结底层策略和资源边界仍由评测方确定；具体怎样融合，由参赛 Agent 设计。
+状态：2026-11-29 的开放任务设计；**尚未实现所需的在线策略工具代理，也没有运行在线模型实验**。[比较方案与无模型初级标定](Open_Strategic_Interface_Experiment_Design_zh.md)另行记录。本设计接续[固定接口草案](Budgeted_InGame_Strategist_Design_zh.md)，把其中预设的 `animal/terrain/balanced` 模式和首回合强制咨询改为可选择的机制对照。规则、冻结底层策略和资源边界仍由评测方确定；具体怎样融合，由参赛 Agent 设计。
 
 ## 主问题与结论边界
 
