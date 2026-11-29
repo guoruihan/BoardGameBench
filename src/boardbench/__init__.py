@@ -1,3 +1,3 @@
 """BoardBench: inspectable board-game engines, policies and local experiments."""
 
-__version__ = "0.6.7"
+__version__ = "2.0.0"

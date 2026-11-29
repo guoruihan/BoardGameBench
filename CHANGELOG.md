@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-12-01 — V2.0.0 Agent and white-box evaluation
+
+- Freeze the task definition around an agent-designed interface to a fixed white-box planner and sparse in-game model consultation. Measure win-point changes in full games with the same submission, opponents, seeds and seats while toggling model access. Compare the deployed system against a development-budget-matched zero-call agent.
+- Establish a white-box reference for each of the 16 formal duel tasks. Retain the original Harmonies P0, six independently evaluated planner upgrades and nine first-pass profiles. The Harmonies mirror pilot verifies that model advice changes legal actions. Confirmatory strength comparisons across games remain open.
+
 ## 2026-11-29 — Stone Age and Toy Battle baseline progress
 
 - Stone Age round delivery beats frozen legacy and the previous round planner in independent paired play. Toy Battle improves over the prior rule-only anchor, with legacy and search comparisons still exploratory. Keep the higher anchors and the previous official pool intact.

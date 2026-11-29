@@ -1,13 +1,33 @@
-# V2：Agent 能力评测研究设计
+# V2.0.0：Agent 与白盒规划联合评测
 
-2026-11-15：V1 已收尾，V2 进入受控原生 Agent 开发试跑。
-基线为 [`v1-final` 冻结说明](../V1_Closeout_zh.md)。新增 [Harmonies 原生 Codex pilot c4](pilot/README_zh.md)；校准试跑不代表正式排名。
+V2.0.0 固定[评测任务定义](Agent_Designed_Strategic_Interface_zh.md)和以下 16 个白盒基线。首个联合评测任务使用双人 Harmonies。保留 [`v1-final`](../V1_Closeout_zh.md) 和 [V1.7.4 联合对手池](../v174/Joint_Policy_Pool_zh.md)，供复跑历史 RL、搜索和启发式对照。V1.7.4 冻结池的清单 SHA256 为 `bff20b640b62f083d1902a03a29b4dbb2df3486d0b463c49f9d619aa5d5a5141`。
 
-首轮已交付 [Harmonies 开发与部署结果](pilot/Results_20261115_zh.md)，包含有效冻结提交、独立配对对照、失败校准与资源成本。
+## V2.0.0 白盒基线
 
-## 当前优先问题（2026-11-29）
+表中 15 个仓库内实现的策略源码以提交 `d98563b03bdeda001ebcce8d524e712b4e694ca4` 为准。调用入口均在 `boardbench.families` 下。首版 `PublicPlanner` 用默认配置，每局 24 CPU 秒、每次规划 0.14 CPU 秒，最多 6 个候选和 3 组抽样。专属实现使用各自的发布配置。
 
-按[Agent 自主设计稀疏局内战略接口](Agent_Designed_Strategic_Interface_zh.md)，先验证：给定冻结底层 RL／搜索能力和有限开发及在线预算，Agent 能否自行设计融合接口，并通过少量局内模型参与改善完整对局胜点。[比较方案与第一轮可比性标定](Open_Strategic_Interface_Experiment_Design_zh.md)记录了已有基线、无模型轨迹／成本试跑和下一步验收；[预设模式的固定接口](Budgeted_InGame_Strategist_Design_zh.md)保留为机制对照。已有官方双人 Harmonies 模型开发与程序部署试跑；冻结 RL／搜索工具代理尚未验收。
+| 游戏 ID | 固定白盒基线 | 可信侧入口 |
+| --- | --- | --- |
+| `harmonies` | 原版自适应 P0 | 冻结 C++ `p0` 和公开观察适配器，见下文 |
+| `century_a_new_world` | `new_world_routes_v1` | `play.make_policy`，`kind=specialized_planner` |
+| `century_spice_road` | `spice_routes_v1` | `play.make_policy`，`kind=specialized_planner` |
+| `clever` | `clever_combinations_v1` | `play.make_policy`，`kind=specialized_planner` |
+| `stone_age` | 整轮派工和结算 | `planning_stone_rounds.StoneRoundDelivery` |
+| `targi` | 整轮摆人与交点购买 | `planning_targi_rounds.TargiPlans` |
+| `toy_battle` | 专属战术模拟 | `planning_toy_rollout.make_toy_battle_policy` |
+| `calico`、`cascadia`、`dominion`、`el_dorado`、`gizmos`、`jaipur`、`machi_koro`、`patchwork`、`splendor` | 各任务首版专属估值和有界规划 | `public_planner.PublicPlanner` |
+
+首版策略使用[配对评估脚本](../../scripts/evaluate_public_planners.py)。该脚本总是运行 `PublicPlanner`。复跑六个专属实现时，使用上表入口和对应报告示例。[首版策略与复跑](pilot/Family_Public_Planner_Baselines_zh.md) · [Century、Clever 和 Targi](pilot/Family_Deep_Planner_Campaign_zh.md) · [Stone Age 和 Toy Battle](pilot/Family_Continuous_Iteration_zh.md)
+
+Harmonies P0 采用原版自适应预算，每次规划最多 18 秒、每局每侧外层上限 120 CPU 秒。冻结文件与本地配对运行器在已有实验目录 `outputs/v2/p0_search_explore_20261129/`，使用 V2.0.0 的新检出时需另行取得这一组文件。`p0` 的 SHA256 为 `d98bf32d5857ab309713cfe14f917cdb995d7d7ca95aa3d6ffd6afecc896bcb8`，`bridge.py` 为 `04d3d6c2e36903b4e558bd5894ad083e8fcbf9047868006d8b7736ebda3a2e8e`，`catalog.json` 为 `a4874a23792c530d1a2af8f05d7c3ddd818ee93aa5dd2280ee835eb53ee3b43f`。[P0 预算与复验](pilot/Harmonies_P0_Iteration_2_zh.md)
+
+## 评测起点
+
+主比较用同一冻结白盒和同一份 Agent 适配器，在同一批独立隐藏种子上对相同对手换座，分别开启和关闭局内模型。主指标是完整对局胜点，另记原始分、未完成局、实际模型请求和 token、规划 CPU 和墙钟。再用同等开发预算的强零调用 Agent 作系统级对照。首轮可从 Harmonies 的现有试跑入口接续。跨游戏共用的可信工具接口和正式隐藏种子批次仍待配置。[评测定义](Agent_Designed_Strategic_Interface_zh.md) · [比较方案](Open_Strategic_Interface_Experiment_Design_zh.md) · [Harmonies 试跑入口](pilot/README_zh.md)
+
+## 已有试跑证据
+
+首轮已交付 [Harmonies 开发与部署结果](pilot/Results_20261115_zh.md)，包含有效冻结提交、独立配对对照、失败校准与资源成本。[预设模式的固定接口](Budgeted_InGame_Strategist_Design_zh.md)保留为机制对照。
 
 按[GPT-6.2 稀疏咨询简版与三游戏后续方案](GPT62_Three_Game_Feasibility_Pilot_zh.md)，先用已有 V2 网关在 Harmonies 试跑“Agent 自写程序、每局最多请求模型两次”；三游戏的冻结工具融合比较留待后续。[首轮结果](pilot/GPT62_L2_Smoke_20261129_zh.md)中四局均零调用。[后续单局条件探索](pilot/GPT62_L2_Conditions_20261129_zh.md)发现：固定已有底层规划器、让 Agent 专注设计 Python 策略层时，同一冻结程序在两种对手下均自主咨询一次并改变动作；在线收益尚无对照。
 

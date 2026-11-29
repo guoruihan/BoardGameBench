@@ -1,9 +1,12 @@
 # BoardGameBench
 
-## V1 已收尾；V2 准备中
+## V2.0.0：Agent 与白盒规划联合评测
+
+V2.0.0 固定研究问题和 16 个双人任务的白盒评测基线。Agent 自行设计如何在有限预算下调用模型，让同一冻结白盒有机会按局内战略调整决策。主对照在相同种子、座位和对手上比较同一提交开启和关闭在线模型时的完整对局胜点。
+
+[V2.0.0 策略清单、复跑入口和证据边界](docs/v2/README.md) · [评测任务定义](docs/v2/Agent_Designed_Strategic_Interface_zh.md)
 
 2026-11-15 冻结 V1，标签 `v1-final`。参见[收尾清单、版本和产物边界](docs/V1_Closeout_zh.md)。
-后续进入[V2 研究设计](docs/v2/README.md)；当前优先设定是[Agent 自主设计稀疏局内战略接口](docs/v2/Agent_Designed_Strategic_Interface_zh.md)。该设定尚未实现或运行实验，既有 Agent 开发试跑仍按原记录保留。
 
 规则与后续变体：[17 款双人游戏的具体设置、覆盖边界与变体评测草案](docs/Game_Settings_and_Variants_zh.md)。
 其中固定配置已经实现，变体仍是待实现建议；本次整理不修改游戏规则或启动实验。

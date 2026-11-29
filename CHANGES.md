@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-01 — BoardGameBench 2.0.0
+
+- Set the package and runtime versions to `2.0.0`. Pin the 16 white-box references, their policy entry points, and the local Harmonies P0 artifact in the V2 release inventory. Document the paired evaluation setup and retain the frozen V1.7.4 policy pool as a historical reference.
+
 ## 2026-11-29 — sustained duel planner iteration
 
 - Add the verified Stone Age round planning/settlement policy and the improved Toy Battle white-box rollout candidate. Add full legal-game and live-state checks and record the adaptive per-game panels.
