@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-01 — frozen V2 white-box difficulty tiers
+
+- Add an evaluator-only roster and policy loader for 16 three-tier duel baselines. Add a swap-seat tournament runner with failure-aware reporting, and a verified Harmonies adapter and weak-tier rebuild from the frozen P0 artifacts.
+
 ## 2026-11-30 — clarify the V2 agent task contract
 
 - Define the white-box baselines as evaluator-only black-box opponents and require agents to develop their own strategy tools from public rules and bounded real games. Update the entry-point documentation and mark the shared-tool comparison design as historical; no historical result is reclassified as a new-task evaluation.

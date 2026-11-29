@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-12-01 — calibrated three opponent tiers across 16 games
+
+- Preserve the original V2.0.0 strong anchors. Select weaker game-specific planners with development games and verify all three ordered matchups per game on seed-paired, seat-swapped confirmation panels. All 7,844 calibration games completed naturally. Recalibrate four initially inconclusive edges on fresh seeds and document their original outcomes.
+
 ## 2026-11-30 — V2 task contract corrected to self-developed tools
 
 - Replace the shared frozen white-box planner assumption with evaluator-only black-box opponents. Agents develop their own tools under bounded interaction and compute, then face game-specific, empirically calibrated opponent difficulty tiers. Compare direct decisions and zero, sparse, and per-decision online-model access with full-game win points and actual costs. The difficulty ladder and confirmatory evaluations remain to be run; earlier shared-planner pilots retain their original interpretation.

@@ -1,6 +1,6 @@
 # V2.0.0：白盒评测对手与 Agent 自主工具开发
 
-V2.0.0 发布了以下 16 个白盒基线；[当前评测任务定义](Agent_Designed_Strategic_Interface_zh.md)规定它们只在评测方充当黑盒对手，Agent 自行开发工具，不能调用或检查白盒。首个难度分级试点拟使用双人 Harmonies，分档尚未完成。保留 [`v1-final`](../V1_Closeout_zh.md) 和 [V1.7.4 联合对手池](../v174/Joint_Policy_Pool_zh.md)，供评测方标定历史 RL、搜索和启发式对手。V1.7.4 冻结池的清单 SHA256 为 `bff20b640b62f083d1902a03a29b4dbb2df3486d0b463c49f9d619aa5d5a5141`。
+V2.0.0 发布了以下 16 个白盒基线。后续以它们作为强档，为全部 16 个任务标定了[强、中、低三档对手](White_Box_Difficulty_Tiers_zh.md)。按[当前评测任务定义](Agent_Designed_Strategic_Interface_zh.md)，白盒由评测方充当黑盒对手，Agent 自行开发工具。保留 [`v1-final`](../V1_Closeout_zh.md) 和 [V1.7.4 联合对手池](../v174/Joint_Policy_Pool_zh.md)，供评测方标定历史 RL、搜索和启发式对手。V1.7.4 冻结池的清单 SHA256 为 `bff20b640b62f083d1902a03a29b4dbb2df3486d0b463c49f9d619aa5d5a5141`。
 
 ## V2.0.0 白盒基线
 
@@ -23,7 +23,7 @@ Harmonies P0 采用原版自适应预算，每次规划最多 18 秒、每局每
 
 ## 评测起点
 
-主比较让同一模型分别直接决策和开发自己的策略工具；开发完成后，用同一冻结提交在零次、少量和每个本方决策点可调用模型的条件下，对不同难度的黑盒对手进行隐藏种子、交换座位的完整对局评测。记录胜点、原始分、未完成局、实际请求与 token、Agent 计算及对手计算。对手难度档和正式隐藏种子尚待标定；既有 Harmonies 稀疏咨询试跑只提供机制与成本证据。[当前评测定义](Agent_Designed_Strategic_Interface_zh.md) · [历史共享工具比较方案](Open_Strategic_Interface_Experiment_Design_zh.md) · [Harmonies 试跑记录](pilot/README_zh.md)
+主比较让同一模型分别直接决策和开发自己的策略工具；开发完成后，用同一冻结提交在零次、少量和每个本方决策点可调用模型的条件下，对不同难度的黑盒对手进行隐藏种子、交换座位的完整对局评测。记录胜点、原始分、未完成局、实际请求与 token、Agent 计算及对手计算。标定种子和正式隐藏种子独立。既有 Harmonies 稀疏咨询试跑提供机制与成本证据。[当前评测定义](Agent_Designed_Strategic_Interface_zh.md) · [历史共享工具比较方案](Open_Strategic_Interface_Experiment_Design_zh.md) · [Harmonies 试跑记录](pilot/README_zh.md)
 
 ## 已有试跑证据
 
