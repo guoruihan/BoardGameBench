@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-30 — dose opponent-validity record
+
+- Publish the separate K0-only `search_180` and `search_900` calibration outcomes, including the discarded referee-timeout probe, the zero-call P0 baseline identity and the unresolved win-point ceiling. Keep individual runs, hidden seeds, private routing and launch scripts in ignored outputs.
+
 ## 2026-11-30 — long opponent response handling for dose cohorts
 
 - Raise the shared P0/P1/P2/P4 per-decision wait to 1,100 seconds, below the unchanged 1,200-second whole-match wall cap. A `search_900` referee response exceeded the original 180-second wait and produced an invalid `agent_failure` during zero-call calibration; preserve that run as a failed infrastructure probe and rerun fresh calibration roots.

@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-30 — sparse-consultation opponent calibration reached a ceiling
+
+- The same zero-online-call local planner won all six fresh paired-seat calibration games against frozen `search_180` and all six against frozen `search_900`; all 12 valid games completed naturally with zero model calls. Their average margins were +45.5 and +28.7. This is an opponent-validity finding, not a general strength ranking or a model-value result.
+- A first `search_900` probe had an invalid agent failure when one referee response exceeded the P-profile decision timer. Preserve it outside the outcome denominator; the uniform timer correction was tested and six fresh `search_900` games completed. The 0/1/2/4 online panel remains unrun because the strongest current pool opponent still gives K0 a win-point ceiling.
+
 ## 2026-11-29 — fixed-timing consultation dose design
 
 - Predefine an exploratory 0/1/2/4 sparse-consultation comparison on the same frozen strategic-memory adapter, nested own-turn schedules and paired hidden seeds/seats. A three-seed-pair pilot measures feasibility and variance; a later held-out paired comparison is required for an online-value claim. Adaptive consultation timing remains a separate question.
