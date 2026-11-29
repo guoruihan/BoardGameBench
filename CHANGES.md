@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-30 — clarify the V2 agent task contract
+
+- Define the white-box baselines as evaluator-only black-box opponents and require agents to develop their own strategy tools from public rules and bounded real games. Update the entry-point documentation and mark the shared-tool comparison design as historical; no historical result is reclassified as a new-task evaluation.
+
 ## 2026-12-01 — BoardGameBench 2.0.0
 
 - Set the package and runtime versions to `2.0.0`. Pin the 16 white-box references, their policy entry points, and the local Harmonies P0 artifact in the V2 release inventory. Document the paired evaluation setup and retain the frozen V1.7.4 policy pool as a historical reference.

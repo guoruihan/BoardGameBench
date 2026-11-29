@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-30 — V2 task contract corrected to self-developed tools
+
+- Replace the shared frozen white-box planner assumption with evaluator-only black-box opponents. Agents develop their own tools under bounded interaction and compute, then face game-specific, empirically calibrated opponent difficulty tiers. Compare direct decisions and zero, sparse, and per-decision online-model access with full-game win points and actual costs. The difficulty ladder and confirmatory evaluations remain to be run; earlier shared-planner pilots retain their original interpretation.
+
 ## 2026-12-01 — V2.0.0 Agent and white-box evaluation
 
 - Freeze the task definition around an agent-designed interface to a fixed white-box planner and sparse in-game model consultation. Measure win-point changes in full games with the same submission, opponents, seeds and seats while toggling model access. Compare the deployed system against a development-budget-matched zero-call agent.
