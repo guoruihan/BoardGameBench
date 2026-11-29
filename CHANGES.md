@@ -1,5 +1,11 @@
 # Engineering changes
 
+## 2026-11-29 — capacity study result and reproducible confirmation
+
+- Record 20 completed screening runs, two parameter-matched width controls, 28 complete development panels, and 20 independent training repeats with 30 complete held-out panels.
+- Publish paired, training-seed-aware confirmation analysis and preserve frozen configs, checkpoints and evaluations in the ignored local output tree. Keep the high-compute search challenge conditional on the preregistered gate.
+- Complete the four-game h512 conditional screen and same-seed development comparisons; record its single-training-seed limit.
+
 ## 2026-11-29 — in-game strategist fusion contract
 
 - Specify black-box policy routing and the proposed bounded RL-candidate/search-objective interface for strategic commands; distinguish existing `win/score` support from the animal/terrain component hook still to be built.

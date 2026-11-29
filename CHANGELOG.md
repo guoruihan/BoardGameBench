@@ -1,5 +1,11 @@
 # Research milestones
 
+## 2026-11-29 — capacity and architecture confirmation completed
+
+- Five preregistered comparisons finished across three training seeds and 128 new environment seeds in both seats, totaling 7680 complete games. None was positive across all three training seeds; the promising single-seed development findings did not establish a reliable capacity or structural gain.
+- Consequently no candidate advanced to the frozen `search_900` challenge. The study does not establish a new RL-versus-search ranking.
+- Four additional h512 runs completed their planned updates; 256 development games found no consistent advantage over h128 across Clever, Patchwork, Harmonies and Stone Age. These single-seed results remain exploratory.
+
 ## 2026-11-29 — RL/search fusion and claim boundary specified
 
 - Define a black-box routing pilot and a stronger gray-box search-goal test using the same frozen RL advice, search candidates, rollout budget and public-state information across arms.
