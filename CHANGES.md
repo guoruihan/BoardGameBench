@@ -1,5 +1,10 @@
 # Engineering changes
 
+## 2026-11-29 — capacity and architecture experiment design
+
+- Document the complete, gated experiment space for model width, representation, policy/value heads, learning signals and data scale, with a measured 1/2/4 jobs-per-GPU packing gate, per-host CPU budgets and resource ceilings.
+- Freeze six local width-pilot configurations and source in ignored outputs; preserve all previous models and user work. All six pilot checkpoints load and return a legal action. No new architecture code or held-out strength result is published in this update.
+
 ## 2026-11-28 — Sol direct-play token audit
 
 - Record the installed Codex CLI version in new pilot provenance rather than a historical constant.

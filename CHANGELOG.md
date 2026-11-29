@@ -1,5 +1,11 @@
 # Research milestones
 
+## 2026-11-29 — capacity and architecture study designed
+
+- Preregister a non-factorial space covering width, depth, public-state/action interaction, spatial and history encoding, actor/critic organization, training signals and data scale. Keep frozen RL and high-compute search as separate evaluation references.
+- Six from-scratch Clever/Patchwork width pilots (64/128/256) each completed eight BC epochs and 30 PPO updates with no incomplete training games; all six frozen checkpoints loaded and gave legal initial actions. These are resource/correctness pilots, not independent strength evidence.
+- A one-shot scan reached 11 of 51 configured hosts. The 20-cell structural/mechanism wave remains unstarted under the user's design-first direction; after a 1/2/4 jobs-per-GPU throughput gate, it can use 10 currently idle A100s for 20 simultaneous jobs if host CPU budgets still allow, or fall back to one job per GPU.
+
 ## 2026-11-28 — direct-reasoning baseline calibration paused for token diagnosis
 
 - GPT-5.6 Sol passed native runtime acceptance. Its one-game L80 direct-control calibration used 1,449,867 input tokens over 67 requests and ended with 14 random takeover actions, so its score is excluded from strength comparison.
