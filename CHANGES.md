@@ -1,5 +1,10 @@
 # Engineering changes
 
+## 2026-11-29 — open strategic-interface task design
+
+- Document an open agent-authored adapter and sparse online consultation contract over frozen RL/search tools, including a no-online-model ablation and deterministic fallback.
+- Reclassify the earlier fixed animal/terrain mode proposal as a mechanism control. This remains design work; the online consultation and frozen-policy tool broker are not yet implemented.
+
 ## 2026-11-29 — capacity study result and reproducible confirmation
 
 - Record 20 completed screening runs, two parameter-matched width controls, 28 complete development panels, and 20 independent training repeats with 30 complete held-out panels.

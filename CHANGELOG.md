@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-29 — open agent-designed strategic interface selected
+
+- Refine the V2 main question to whether an Agent can design and deploy its own sparse in-game interface to frozen local RL/search under matched development and online budgets.
+- Separate system-level strength, offline adapter value and the incremental value of online model participation using the same submitted adapter with consultations enabled/disabled. Predefined animal/terrain modes remain a diagnostic control, not the only admissible solution.
+
 ## 2026-11-29 — capacity and architecture confirmation completed
 
 - Five preregistered comparisons finished across three training seeds and 128 new environment seeds in both seats, totaling 7680 complete games. None was positive across all three training seeds; the promising single-seed development findings did not establish a reliable capacity or structural gain.
