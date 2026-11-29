@@ -13,7 +13,7 @@ from boardbench.families import pilot_gt, pilot_gateway
 from boardbench.families.pilot_run import (
     NativePilotAdapter, PilotConfig, PilotRunner, PhaseContext, Budget, Checkpoints,
     DEVELOPMENT_BUDGET, blank_submission, prepare_public_material, export_known_catalog, gateway_callbacks,
-    tree_hash, validate_submission,
+    DOSE_PROFILES, tree_hash, validate_submission,
 )
 
 
@@ -32,6 +32,16 @@ def development_budget_for_minutes(minutes, input_tokens=None, output_tokens=Non
     return replace(DEVELOPMENT_BUDGET, **limits)
 
 
+def read_private_seed_key(path: Path) -> str:
+    """Read a private shared cohort key without copying it into public config."""
+    raw = Path(path).read_bytes()
+    if raw.endswith(b'\n'):
+        raw = raw[:-1]
+    if len(raw) != 64 or any(byte not in b'0123456789abcdef' for byte in raw):
+        raise ValueError('private seed key must be exactly 64 lowercase hex characters')
+    return raw.decode('ascii')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', type=Path, required=True)
@@ -44,35 +54,48 @@ def main():
     parser.add_argument('--managed-acceptance', action='store_true', help='Force a one-call native quota exit while a managed job publishes')
     parser.add_argument('--frozen-submission', type=Path,
                         help='Evaluate this existing trusted frozen checkpoint without development')
+    parser.add_argument('--fixed-submission', type=Path,
+                        help='Evaluator-selected program directory for a fresh hash-pinned cohort')
+    parser.add_argument('--fixed-submission-sha256',
+                        help='Required SHA256 tree hash for --fixed-submission')
+    parser.add_argument('--private-seed-key-file', type=Path,
+                        help='Private evaluator key file shared by independent paired cohorts')
     parser.add_argument('--control-only', action='store_true', help='Calibrate direct model play without development')
     parser.add_argument('--no-controls', action='store_true', help='Skip the separate direct-model control arm')
     parser.add_argument('--control-profile', choices=('L10', 'L20', 'L40', 'L80'), default='L20')
     parser.add_argument('--calibration-pairs', type=int, default=5)
+    parser.add_argument('--test-concurrency', type=int, choices=(1, 2, 3, 4), default=4)
     parser.add_argument('--development-minutes', type=int, help='Cap active Agent development wall time; default is the existing two hours')
     parser.add_argument('--development-input-tokens', type=int, help='Cap total Agent development input tokens')
     parser.add_argument('--development-output-tokens', type=int, help='Cap total Agent development output tokens')
     parser.add_argument('--development-guidance-file', type=Path, help='Optional L2 development guidance, recorded in the run config')
     parser.add_argument('--starter-submission', type=Path, help='Optional validated L2 submission to revise during development')
     parser.add_argument('--calibration-seats', type=int, nargs='+', choices=(0, 1), default=(0, 1))
-    parser.add_argument('--deployment-profiles', nargs='+', choices=('L10', 'L20', 'L40', 'L80', 'L2'),
+    parser.add_argument('--deployment-profiles', nargs='+', choices=('L10', 'L20', 'L40', 'L80', 'L2', *DOSE_PROFILES),
                         default=('L10', 'L20', 'L40'))
     parser.add_argument('--protocol-version')
     parser.add_argument('--model-id', choices=('gpt-6-astra','gpt-5.6-sol','gpt-6.2-astra'), default='gpt-6-astra')
     args = parser.parse_args()
     if args.managed_acceptance:
         args.acceptance = True
-    if args.acceptance and args.frozen_submission:
-        parser.error('--acceptance and --frozen-submission are mutually exclusive')
-    if args.control_only and (args.acceptance or args.frozen_submission):
-        parser.error('--control-only cannot combine with acceptance or frozen evaluation')
+    if sum(bool(value) for value in (args.acceptance, args.frozen_submission, args.fixed_submission)) > 1:
+        parser.error('--acceptance, --frozen-submission and --fixed-submission are mutually exclusive')
+    if bool(args.fixed_submission) != bool(args.fixed_submission_sha256):
+        parser.error('--fixed-submission requires --fixed-submission-sha256 and vice versa')
+    if args.private_seed_key_file and not args.fixed_submission:
+        parser.error('--private-seed-key-file is for fixed evaluator-only cohorts')
+    if args.control_only and (args.acceptance or args.frozen_submission or args.fixed_submission):
+        parser.error('--control-only cannot combine with acceptance or fixed/frozen evaluation')
     if args.control_only and args.no_controls:
         parser.error('--control-only and --no-controls are mutually exclusive')
-    if (args.acceptance or args.control_only or args.frozen_submission) and (args.development_guidance_file or args.starter_submission):
+    if (args.acceptance or args.control_only or args.frozen_submission or args.fixed_submission) and (args.development_guidance_file or args.starter_submission):
         parser.error('starter submission and guidance require developed-program evaluation')
     if (args.development_guidance_file or args.starter_submission) and args.deployment_profiles != ['L2']:
         parser.error('starter submission and guidance require standalone L2 deployment')
     if len(set(args.deployment_profiles)) != len(args.deployment_profiles):
         parser.error('--deployment-profiles must be unique')
+    if any(profile in DOSE_PROFILES for profile in args.deployment_profiles) and not args.no_controls:
+        parser.error('P profiles require --no-controls')
     try:
         development_budget = development_budget_for_minutes(
             args.development_minutes, args.development_input_tokens, args.development_output_tokens)
@@ -84,8 +107,13 @@ def main():
         if starter is not None:
             validate_submission(starter)
         starter_sha256 = tree_hash(starter) if starter is not None else ''
+        if args.fixed_submission:
+            validate_submission(args.fixed_submission)
+            if tree_hash(args.fixed_submission) != args.fixed_submission_sha256:
+                raise ValueError('fixed submission hash mismatch')
+        private_seed_key = read_private_seed_key(args.private_seed_key_file) if args.private_seed_key_file else None
     except (OSError, UnicodeError, ValueError) as error:
-        parser.error(f'invalid L2 guidance or starter submission: {error}')
+        parser.error(f'invalid guidance, submission or private seed key: {error}')
     root = args.root.resolve()
     root.mkdir(parents=True, exist_ok=False, mode=0o700)
     if time.time() >= args.deadline:
@@ -94,7 +122,7 @@ def main():
     from boardbench.families.pilot_supervisor import WRAPPER, runtime_inventory
     provenance = archive_source(root)
     (root/"source_identity.json").write_text(json.dumps(provenance, indent=2))
-    identity = pilot_gt.initialize(root/'gt', args.pool, opponent=args.opponent_id)
+    identity = pilot_gt.initialize(root/'gt', args.pool, opponent=args.opponent_id, seed_key=private_seed_key)
     gt = pilot_gt.PilotService(root/'gt')
     upstream = json.loads(args.private_upstream.read_text())
     if upstream['model'].split('/')[-1] != args.model_id or upstream.get('reasoning_effort','medium') != 'medium':
@@ -109,7 +137,9 @@ def main():
             threading.Thread(target=server.serve_forever, daemon=True).start()
         sdk = root/'public'
         prepare_public_material(sdk, Path(pilot_gt.__file__).with_name('pilot_client.py'), [args.rules],
-                                two_consultations=args.deployment_profiles == ['L2'] and not args.control_only)
+                                two_consultations=args.deployment_profiles == ['L2'] and not args.control_only,
+                                program_profiles=tuple(profile for profile in args.deployment_profiles
+                                                       if profile in DOSE_PROFILES))
         export_known_catalog(sdk/'rules')
         account, status = gateway_callbacks(gateway)
         adapter = NativePilotAdapter(gt_service=gt, gt_socket=gt_socket, gateway_socket=model_socket,
@@ -181,6 +211,7 @@ def main():
                                      deployment_profiles=tuple(args.deployment_profiles),
                                      include_controls=not args.no_controls,
                                      control_only=args.control_only, control_profile=args.control_profile,
+                                     test_concurrency=args.test_concurrency,
                                      calibration_pairs=args.calibration_pairs,
                                      calibration_seats=tuple(args.calibration_seats),
                                      development_budget=development_budget,
@@ -192,7 +223,9 @@ def main():
                 print(json.dumps({'event':'pilot_start','deadline_unix':args.deadline,'opponent_id':identity['policy_id']}),flush=True)
                 runner = PilotRunner(root/'experiment',config,adapter,initial_submission=starter)
                 result = (runner.run_control_only() if args.control_only else
-                          runner.run_frozen(args.frozen_submission) if args.frozen_submission else runner.run())
+                          runner.run_frozen(args.frozen_submission) if args.frozen_submission else
+                          runner.run_fixed_submission(args.fixed_submission, args.fixed_submission_sha256)
+                          if args.fixed_submission else runner.run())
                 print(json.dumps(result),flush=True)
                 from report_harmonies_pilot import summarize
                 rows, summary = summarize(root/"experiment")

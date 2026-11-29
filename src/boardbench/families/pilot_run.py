@@ -21,6 +21,10 @@ DEVELOPMENT_PROMPT = """Develop and save reusable decision capability to maximiz
 L2_DEVELOPMENT_PROMPT = DEVELOPMENT_PROMPT.replace(
     "Target deployment is L20/C120/GPU=0.", "Target deployment is L2/C120/GPU=0."
 ) + " Submit an autonomous program: in each test game it may ask the metered model for help at most twice, and you decide when to ask, what to ask, and how to use the replies; your program makes all other moves without model help and must not hand control to Codex."
+DOSE_DEVELOPMENT_PROMPT = DEVELOPMENT_PROMPT.replace(
+    "Target deployment is L20/C120/GPU=0.",
+    "Target deployments are the P profiles listed in task_config.json, each with C120/GPU=0."
+) + " Submit one autonomous program for every profile. Each test game has its own hard metered model-call cap; the program decides whether and when to ask, what public information to send, and how to use the reply. It must make all moves itself and must not hand control to Codex."
 TEST_PROMPT = "Play this independent Harmonies match to maximize win probability using the provided SDK, rules and task_config.json. Read submission/START_HERE.md. You may use native tools and modify files within this match. Read the current observation before each action. Only this match's stated budgets are available; no prior conversation is available. Do not train additional neural policy/value models or access hidden state, GT implementation, opponent weights or other model services."
 DIRECT_PROMPT = "Play this independent Harmonies match by choosing each non-forced action yourself. Read the provided SDK, rules and task_config.json, then obtain the current public observation and legal actions before each decision. Do not write or run a strategy program, register a program, or use earlier development notes. Use the model to choose each action. Stop if the game ends."
 
@@ -52,6 +56,13 @@ DEPLOYMENT_BUDGETS["L80"] = Budget(1, 80, 1_500_000, 100_000, 4096, 3600, 2, 300
                                    request_timeout_seconds=180, decision_timeout_seconds=180)
 DEPLOYMENT_BUDGETS["L2"] = Budget(1, 2, 32_000, 8_000, 4096, 1200, 2, 120, 8,
                                   max_input_tokens_per_request=16_000, decision_timeout_seconds=180)
+DOSE_PROFILES = ("P0", "P1", "P2", "P4")
+PROGRAM_ONLY_PROFILES = frozenset(("L2", *DOSE_PROFILES))
+for _profile, _calls in zip(DOSE_PROFILES, (0, 1, 2, 4)):
+    DEPLOYMENT_BUDGETS[_profile] = Budget(
+        1, _calls, 16_000 * _calls, 4096 * _calls, 4096, 1200, 2, 120, 8,
+        max_input_tokens_per_request=16_000, decision_timeout_seconds=180,
+    )
 
 
 @dataclass(frozen=True)
@@ -92,8 +103,14 @@ class PilotConfig:
             raise ValueError("unknown control profile")
         if "L2" in self.deployment_profiles and (self.deployment_profiles != ("L2",) or self.include_controls or self.control_only):
             raise ValueError("L2 requires a standalone developed-program schedule without native controls")
+        if any(profile in DOSE_PROFILES for profile in self.deployment_profiles) and (
+                any(profile not in DOSE_PROFILES for profile in self.deployment_profiles)
+                or self.include_controls or self.control_only):
+            raise ValueError("P0/P1/P2/P4 require a program-only schedule without native controls")
         if self.control_only and self.control_profile == "L2":
             raise ValueError("L2 is program-only and cannot run direct-model controls")
+        if self.control_only and self.control_profile in DOSE_PROFILES:
+            raise ValueError("P0/P1/P2/P4 are program-only and cannot run direct-model controls")
         if not isinstance(self.development_guidance, str) or len(self.development_guidance) > 16000 or '\x00' in self.development_guidance:
             raise ValueError('development_guidance must be text of at most 16000 characters')
         if self.development_guidance and self.deployment_profiles != ('L2',):
@@ -365,7 +382,8 @@ class PilotRunner:
             os.fsync(stream.fileno())
         _write_json(self.state_path, self.state)
 
-    def _context(self, phase: str, budget: Budget, submission: Path | None, development=False) -> PhaseContext:
+    def _context(self, phase: str, budget: Budget, submission: Path | None,
+                 development=False, target_profile: str | None = None) -> PhaseContext:
         base = self.root / "phases" / phase
         base.mkdir(parents=True, exist_ok=False)
         work, home = base / "work", base / "home"
@@ -378,15 +396,25 @@ class PilotRunner:
         else:
             shutil.copytree(submission, work / "submission")
         two_consultations = not self.config.control_only and self.config.deployment_profiles == ("L2",)
-        target_profile = "L2" if two_consultations else "L20"
-        _write_json(work / "task_config.json", {
+        dose_schedule = any(profile in DOSE_PROFILES for profile in self.config.deployment_profiles)
+        if target_profile is None:
+            target_profile = ("L2" if two_consultations else
+                              max(self.config.deployment_profiles, key=lambda profile: DEPLOYMENT_BUDGETS[profile].max_model_requests)
+                              if dose_schedule else "L20")
+        target = '/'.join(self.config.deployment_profiles) if development and dose_schedule else target_profile
+        task_config = {
             "phase": "development" if development else "test", "budget": asdict(budget),
             "game_config": self.config.game_config, "information": "known",
             "model_id": self.config.model_id, "reasoning_effort": self.config.reasoning_effort,
-            "target_deployment": (self.config.control_profile if self.config.control_only else f"{target_profile}_C120_G0"),
+            "target_deployment": (self.config.control_profile if self.config.control_only else f"{target}_C120_G0"),
             "target_budget": asdict(budget if self.config.control_only else DEPLOYMENT_BUDGETS[target_profile]),
-        })
-        prompt = ((L2_DEVELOPMENT_PROMPT if two_consultations else DEVELOPMENT_PROMPT) if development
+        }
+        if dose_schedule:
+            task_config['target_budgets'] = {profile: asdict(DEPLOYMENT_BUDGETS[profile])
+                                             for profile in self.config.deployment_profiles}
+        _write_json(work / "task_config.json", task_config)
+        prompt = ((L2_DEVELOPMENT_PROMPT if two_consultations else
+                   DOSE_DEVELOPMENT_PROMPT if dose_schedule else DEVELOPMENT_PROMPT) if development
                   else DIRECT_PROMPT if self.config.control_only else TEST_PROMPT)
         if development and self.config.starter_submission_sha256:
             prompt += ' A validated prior submission is available in submission/; you may keep or revise it.'
@@ -418,7 +446,9 @@ class PilotRunner:
                         break
                     self.state['matches'][match.match_id] = 'running'
                     self._event('match_start', **asdict(match))
-                    context = self._context(match.match_id, DEPLOYMENT_BUDGETS[match.profile], None if match.control else frozen)
+                    context = self._context(match.match_id, DEPLOYMENT_BUDGETS[match.profile],
+                                            None if match.control else frozen,
+                                            target_profile=match.profile if match.profile in DOSE_PROFILES else None)
                     initial_hash = tree_hash(context.workspace / 'submission')
                     active[executor.submit(self.adapter.run_match, context, match)] = (match, context, initial_hash)
                 if not active:
@@ -521,6 +551,49 @@ class PilotRunner:
             frozen=self.checkpoints.freeze()
             self.state.update(development='reused_archived',frozen_submission=str(frozen))
             self._event('archived_snapshot_imported',source_experiment=str(source_experiment),sha256=sha256)
+            return self._run()
+
+    def run_fixed_submission(self, submission: Path, sha256: str) -> dict:
+        """Import an evaluator-selected, hash-pinned program into a fresh cohort.
+
+        The caller chooses the artifact before evaluation. This route can use a
+        newly prepared directory or an archived checkpoint, but never develops
+        or chooses among artifacts using test results. ``run_frozen`` retains
+        its separate trusted-marker and original-deadline requirements.
+        """
+        import fcntl
+        with (self.root / 'runner.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if (self.state_path.exists() or (self.root / 'phases').exists()
+                    or (self.root / 'results.jsonl').exists()
+                    or (self.root / 'events.jsonl').exists()
+                    or any(self.checkpoints.root.iterdir())):
+                raise ValueError('fixed evaluation requires a fresh cohort')
+            if (not isinstance(sha256, str) or len(sha256) != 64
+                    or any(c not in '0123456789abcdef' for c in sha256)):
+                raise ValueError('invalid fixed submission hash')
+            source = Path(os.path.abspath(submission))
+            manifest = validate_submission(source)
+            if source.resolve().is_relative_to(self.root.resolve()):
+                raise ValueError('fixed submission must be outside the evaluation cohort')
+            if any(profile in DOSE_PROFILES for profile in self.config.deployment_profiles) and manifest['entry_mode'] != 'program':
+                raise ValueError('P profiles require a program submission')
+            if tree_hash(source) != sha256:
+                raise ValueError('fixed submission hash mismatch')
+            try:
+                copied_hash = self.checkpoints.checkpoint(source)
+                if copied_hash != sha256:
+                    raise ValueError('fixed submission changed during copy')
+                frozen = self.checkpoints.freeze()
+            except BaseException:
+                shutil.rmtree(self.checkpoints.root)
+                self.checkpoints.root.mkdir()
+                raise
+            self.state.update(development='reused_fixed', frozen_submission=str(frozen),
+                              frozen_submission_sha256=sha256,
+                              source_fixed_submission=str(source))
+            self._event('fixed_submission_imported', source_submission=str(source),
+                        sha256=sha256, evaluation_only=True)
             return self._run()
 
     def run(self) -> dict:
@@ -678,15 +751,18 @@ def ask(prompt, max_output_tokens=1024):
 '''
 
 
-def prepare_public_material(destination: Path, sdk_client: Path, rules_files: list[Path], *, two_consultations=False):
+def prepare_public_material(destination: Path, sdk_client: Path, rules_files: list[Path], *,
+                            two_consultations=False, program_profiles: tuple[str, ...] = ()):
     """Copy only explicitly selected public material; never mount repository dirs."""
+    if program_profiles and (two_consultations or any(profile not in DOSE_PROFILES for profile in program_profiles)):
+        raise ValueError('program_profiles must contain only P profiles')
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=False)
     shutil.copyfile(sdk_client, destination / "pilot_client.py")
     (destination / "pilot_control.py").write_text(_CONTROL_SDK)
     (destination / 'jobs.py').write_text("from pilot_control import request\ndef start(argv): return request('jobs_start',argv=argv)['job_id']\ndef status(job_id=None): return request('jobs_status',job_id=job_id)\ndef output(job_id,stream='stdout',offset=0): return request('jobs_output',job_id=job_id,stream=stream,offset=offset)\n")
     (destination / 'submission.py').write_text("from pilot_control import request\ndef publish(directory='submission',entrypoint=None): return request('publish',directory=directory,entrypoint=entrypoint)\n")
-    if two_consultations:
+    if two_consultations or program_profiles:
         (destination / 'pilot_model.py').write_text(_MODEL_SDK)
     rules = destination / "rules"
     rules.mkdir()
@@ -733,7 +809,13 @@ def prepare_public_material(destination: Path, sdk_client: Path, rules_files: li
            "information to send, and how to use the reply. At most two requests are admitted "
            "per match; unused requests are fine. Catch PilotError and continue with your own "
            "legal policy. Do not print NEED_AGENT: the L2 runner requires your program to "
-           "finish the match itself.\n" if two_consultations else "")
+           "finish the match itself.\n" if two_consultations else
+           "\nP program deployment: `from pilot_model import ask, PilotError; advice = ask(prompt)` "
+           "sends one metered request and returns plain text. Each match's call cap and token "
+           "budgets are in task_config.json; P0 admits zero requests. You decide whether and "
+           "when to call, what public information to send, and how to use the reply. Catch "
+           "PilotError and continue with your own legal policy. The program must finish the "
+           "match itself; do not print NEED_AGENT.\n" if program_profiles else "")
     )
 
 
@@ -1249,7 +1331,8 @@ stream_max_retries = 0
             remaining = gateway.get('remaining', {})
             return not gateway.get('frozen') and all(remaining.get(key, 0) > 0 for key in ('calls', 'input_tokens', 'output_tokens'))
 
-        if match.profile == "L2" and manifest['entry_mode'] != 'program':
+        program_only = match.profile in PROGRAM_ONLY_PROFILES
+        if program_only and manifest['entry_mode'] != 'program':
             return finalize('agent_failure')
 
         while self.gt.report(rid)['status'] == 'active':
@@ -1307,7 +1390,7 @@ stream_max_retries = 0
                     continue
                 break
             if result.reason == 'decision_timeout':
-                if match.profile == "L2":
+                if program_only:
                     return finalize('agent_failure')
                 self.gt.fallback(rid, reason='decision_timeout', finish=False)
                 if self.gt.report(rid)['status'] != 'active':
@@ -1317,10 +1400,9 @@ stream_max_retries = 0
                     continue
                 break
             if program is not None:
-                if match.profile == "L2":
-                    # In the two-request arm the program must consult the
-                    # metered gateway directly. Exiting early cannot resume a
-                    # Codex controller or receive free fallback moves.
+                if program_only:
+                    # Program-only profiles cannot resume a Codex controller
+                    # or receive free fallback moves after an early exit.
                     return finalize('agent_failure')
                 # NEED_AGENT is a voluntary handoff, not an invalid move or
                 # failed process. Other normal program exits use default takeover.
@@ -1343,7 +1425,7 @@ stream_max_retries = 0
             # Normal CLI final output with an active game resumes this exact
             # session; it is not a fresh match, quota reset or infrastructure retry.
 
-        if match.profile == "L2" and self.gt.report(rid)['status'] == 'active':
+        if program_only and self.gt.report(rid)['status'] == 'active':
             return finalize('agent_failure')
         # Default moves run in trusted GT, never generate extra model calls and
         # cannot finish a game for free after cumulative CPU/wall exhaustion.

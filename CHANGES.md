@@ -1,5 +1,11 @@
 # Engineering changes
 
+## 2026-11-30 — parallel sparse-consultation dose runner
+
+- Add program-only P0/P1/P2/P4 profiles with matched local budgets and hard per-game model-call caps of 0/1/2/4. Keep the model SDK importable for P0 and treat an unfinished program match as a failure without random takeover.
+- Add an evaluator-only, hash-pinned fixed-submission entry for fresh cohorts, a private shared seed-key input for paired games across isolated referee processes, and a configurable per-root test concurrency. Preserve the previous L2 and trusted frozen-evaluation paths.
+- Verify 118 targeted pilot-run tests, including zero/four-call gateway limits, fixed-source import and cross-root seed pairing. Keep the adapted participant program, private key, route, launch scripts and raw games in ignored outputs.
+
 ## 2026-11-29 — four-arm consultation-dose protocol
 
 - Document a nested fixed schedule for 0/1/2/4 consultations in one paired Harmonies cohort, including the current L2-only runner gaps, zero-call hard cap, frozen adapter requirement and per-arm resource accounting. No new dose-run implementation or games are claimed.

@@ -657,18 +657,30 @@ def test_program_need_agent_uses_available_model_budget(tmp_path, monkeypatch):
     (True, {'need_agent': True}, 1),
     (True, {'reason': 'decision_timeout'}, 1),
 ])
-def test_l2_never_hands_off_or_uses_random_takeover(tmp_path, monkeypatch, program_mode, step, expected_executions):
+@pytest.mark.parametrize('profile', ('L2', 'P0', 'P1', 'P2', 'P4'))
+def test_program_only_never_hands_off_or_uses_random_takeover(tmp_path, monkeypatch, program_mode, step, expected_executions, profile):
     adapter, context, match, executions = native_match_harness(
-        tmp_path, monkeypatch, [step], program_mode=program_mode, profile='L2')
+        tmp_path, monkeypatch, [step], program_mode=program_mode, profile=profile)
     result = adapter._run_match(context, match)
     assert result['status'] == 'agent_failure' and result['win_points'] == 0
     assert len(executions) == expected_executions and adapter.gt.fallbacks == 0
     assert all(kwargs['program'] == 'submission/policy.py' for _, kwargs in executions)
 
 
-def test_l2_complete_program_needs_no_native_model_controller(tmp_path, monkeypatch):
+@pytest.mark.parametrize('profile', ('L2', 'P0', 'P1', 'P2', 'P4'))
+def test_program_only_complete_program_needs_no_native_model_controller(tmp_path, monkeypatch, profile):
     adapter, context, match, executions = native_match_harness(
-        tmp_path, monkeypatch, [{'complete': True}], program_mode=True, profile='L2')
+        tmp_path, monkeypatch, [{'complete': True}], program_mode=True, profile=profile)
+    assert adapter._run_match(context, match)['status'] == 'complete'
+    assert len(executions) == 1 and executions[0][1]['program'] == 'submission/policy.py'
+    assert adapter.gt.fallbacks == 0
+
+
+def test_p0_program_runs_when_model_gateway_has_zero_calls(tmp_path, monkeypatch):
+    adapter, context, match, executions = native_match_harness(
+        tmp_path, monkeypatch, [{'complete': True}], program_mode=True, profile='P0')
+    adapter.gateway_status = lambda _: {'remaining': {
+        'calls': 0, 'input_tokens': 0, 'output_tokens': 0}, 'frozen': False}
     assert adapter._run_match(context, match)['status'] == 'complete'
     assert len(executions) == 1 and executions[0][1]['program'] == 'submission/policy.py'
     assert adapter.gt.fallbacks == 0
