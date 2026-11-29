@@ -4,6 +4,7 @@
 
 - In five exploratory Harmonies settings with one evaluation game each, all five games completed naturally. Two full-source development settings and one specific-goal wrapper setting used zero online calls. A generic Python strategic wrapper over a frozen prior local planner made one voluntary consultation against legacy and one with the identical frozen submission against search_180; both replies changed legal actions. The search opponent's relative strength is unverified.
 - This is a mechanism result only. Each condition has one game, the gateway does not independently retain reply text, and no same-seed online-off control exists. The low-level planner is Agent-authored, not the project's frozen RL/search tool.
+- Post-run card-level audit found both advised cards scored zero direct points at terminal. The search-opponent advice plausibly denied a card worth up to 12 points, but that is unverified and smaller than the observed 19-point final margin; neither action has demonstrated net strategic benefit.
 
 ## 2026-11-29 — GPT-6.2 two-consultation Harmonies smoke completed
 
