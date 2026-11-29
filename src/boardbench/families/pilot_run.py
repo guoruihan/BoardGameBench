@@ -1083,7 +1083,8 @@ stream_max_retries = 0
                 tcp_bridges={18080: 'gateway.sock'},
                 env={'PYTHONPATH': '/bench', 'PILOT_GT_SOCKET': '/run/bench/gt.sock',
                      'PILOT_GT_TIMEOUT': str(context.budget.request_timeout_seconds +
-                         (getattr(self.gt,'config',{}).get('opponent_budget_seconds') or 0)),
+                         max(getattr(self.gt,'config',{}).get('opponent_budget_seconds') or 0,
+                             getattr(self.gt,'config',{}).get('mirror_decision_timeout_seconds') or 0)),
                      'PILOT_GT_TOKEN': credentials['token'], 'PILOT_GT_GENERATION': str(credentials['generation']),
                      'PILOT_MODEL_TOKEN': record['gateway_token'],
                      'PILOT_MODEL_SOCKET': '/run/bench/gateway.sock', 'PILOT_MODEL_ID': self.model_id,

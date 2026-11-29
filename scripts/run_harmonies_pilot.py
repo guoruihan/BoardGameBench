@@ -46,7 +46,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--pool', type=Path, required=True)
-    parser.add_argument('--opponent-id', default='legacy', help='Frozen Harmonies pool member; default legacy')
+    parser.add_argument('--opponent-id', default='legacy',
+                        help='Frozen Harmonies pool member, or mirror_p0 with a fixed submission')
     parser.add_argument('--private-upstream', type=Path, required=True)
     parser.add_argument('--rules', type=Path, required=True)
     parser.add_argument('--deadline', type=float, required=True)
@@ -84,6 +85,11 @@ def main():
         parser.error('--fixed-submission requires --fixed-submission-sha256 and vice versa')
     if args.private_seed_key_file and not args.fixed_submission:
         parser.error('--private-seed-key-file is for fixed evaluator-only cohorts')
+    if args.opponent_id == 'mirror_p0' and (not args.fixed_submission or not args.no_controls
+                                            or any(profile not in DOSE_PROFILES for profile in args.deployment_profiles)):
+        parser.error('mirror_p0 requires fixed P0/P1/P2/P4 program evaluation without controls')
+    if args.opponent_id == 'mirror_p0' and args.test_concurrency != 1:
+        parser.error('mirror_p0 requires one match per referee; use separate paired referee roots for parallel arms')
     if args.control_only and (args.acceptance or args.frozen_submission or args.fixed_submission):
         parser.error('--control-only cannot combine with acceptance or fixed/frozen evaluation')
     if args.control_only and args.no_controls:
@@ -122,8 +128,11 @@ def main():
     from boardbench.families.pilot_supervisor import WRAPPER, runtime_inventory
     provenance = archive_source(root)
     (root/"source_identity.json").write_text(json.dumps(provenance, indent=2))
-    identity = pilot_gt.initialize(root/'gt', args.pool, opponent=args.opponent_id, seed_key=private_seed_key)
-    gt = pilot_gt.PilotService(root/'gt')
+    identity = pilot_gt.initialize(root/'gt', args.pool, opponent=args.opponent_id,
+                                   seed_key=private_seed_key,
+                                   mirror_source=args.fixed_submission if args.opponent_id == 'mirror_p0' else None,
+                                   mirror_sha256=args.fixed_submission_sha256 if args.opponent_id == 'mirror_p0' else None)
+    gt = pilot_gt.PilotService(root/'gt', mirror_sdk_dir=root/'public')
     upstream = json.loads(args.private_upstream.read_text())
     if upstream['model'].split('/')[-1] != args.model_id or upstream.get('reasoning_effort','medium') != 'medium':
         raise ValueError('private route and public model configuration differ')

@@ -1,5 +1,10 @@
 # Engineering changes
 
+## 2026-11-30 — isolated fixed-program mirror opponent
+
+- Add an opt-in `mirror_p0` opponent for fresh, hash-pinned P-profile cohorts. The trusted referee sends only the opponent seat's public observation and indexed legal actions to a separate sandbox running the frozen zero-goal `play.Policy` and `planner_base`; mirror CPU and wall usage are recorded separately, and invalid actions fail closed.
+- Verify a two-seat K0 acceptance pair with identical physical-player action histories, natural 105:103 / 103:105 outcomes, zero online calls and no random takeover. Keep mirror raw traces, hidden seeds and private routing outside Git.
+
 ## 2026-11-30 — dose opponent-validity record
 
 - Publish the separate K0-only `search_180` and `search_900` calibration outcomes, including the discarded referee-timeout probe, the zero-call P0 baseline identity and the unresolved win-point ceiling. Keep individual runs, hidden seeds, private routing and launch scripts in ignored outputs.

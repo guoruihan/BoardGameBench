@@ -51,36 +51,65 @@ def connect(root):
         db.close()
 
 
-def initialize(root, pool, opponent='legacy', *, seed_key=None):
+def initialize(root, pool, opponent='legacy', *, seed_key=None, mirror_source=None, mirror_sha256=None):
     if seed_key is not None and (not isinstance(seed_key,str) or len(seed_key)!=64
                                  or any(c not in '0123456789abcdef' for c in seed_key)):
         raise ValueError('Invalid trusted seed key')
     manifest = verify_pool(pool)
     game = manifest['games']['harmonies']
-    member = game['members'][opponent]
-    spec = member['spec']
-    if game['config'] != CONFIG or spec['kind'] not in ('harmonies_rl', 'terminal_search'):
+    if game['config'] != CONFIG:
         raise ValueError('Pilot requires a frozen Harmonies neural or terminal-search opponent')
-    search = spec['kind'] == 'terminal_search'
-    if search and (not math.isfinite(spec['seconds']) or spec['seconds'] <= 0
-                   or spec['rl_spec']['kind'] != 'harmonies_rl'):
-        raise ValueError('Invalid frozen Harmonies search configuration')
-    weights = spec['rl_spec']['sha256'] if search else spec['sha256']
+    if opponent == 'mirror_p0':
+        from .pilot_run import tree_hash, validate_submission
+        if (mirror_source is None or not isinstance(mirror_sha256, str)
+                or len(mirror_sha256) != 64
+                or any(c not in '0123456789abcdef' for c in mirror_sha256)):
+            raise ValueError('mirror_p0 requires a hash-pinned fixed program')
+        source = Path(mirror_source).resolve(strict=True)
+        if validate_submission(source)['entry_mode'] != 'program' or tree_hash(source) != mirror_sha256:
+            raise ValueError('mirror_p0 source hash or entry mode differs')
+        policy_id = hashlib.sha256(('pilot_mirror_p0_v1:' + mirror_sha256).encode()).hexdigest()
+        opponent_kind = 'fixed_program'
+        weights = mirror_sha256
+        opponent_sha256 = policy_id
+        opponent_budget_seconds = None
+        inference = dict(device='cpu', policy='hash_pinned_sandbox_p0', threads=1)
+    else:
+        if mirror_source is not None or mirror_sha256 is not None:
+            raise ValueError('mirror source is only valid for mirror_p0')
+        member = game['members'][opponent]
+        spec = member['spec']
+        if spec['kind'] not in ('harmonies_rl', 'terminal_search'):
+            raise ValueError('Pilot requires a frozen Harmonies neural or terminal-search opponent')
+        search = spec['kind'] == 'terminal_search'
+        if search and (not math.isfinite(spec['seconds']) or spec['seconds'] <= 0
+                       or spec['rl_spec']['kind'] != 'harmonies_rl'):
+            raise ValueError('Invalid frozen Harmonies search configuration')
+        policy_id = member['policy_id']
+        opponent_kind = spec['kind']
+        weights = spec['rl_spec']['sha256'] if search else spec['sha256']
+        opponent_sha256 = policy_id if search else weights
+        opponent_budget_seconds = spec['seconds'] if search else None
+        inference = dict(device='cpu',policy='frozen_pool_loader',threads=1)
     root = Path(root); root.mkdir(mode=0o700, parents=True, exist_ok=False)
     config = dict(pool=str(Path(pool).resolve()), pool_sha256=manifest['manifest_sha256'],
-                  opponent=opponent, policy_id=member['policy_id'], weights_sha256=weights,
-                  opponent_kind=spec['kind'], opponent_sha256=member['policy_id'] if search else weights,
-                  opponent_budget_seconds=spec['seconds'] if search else None,
+                  opponent=opponent, policy_id=policy_id, weights_sha256=weights,
+                  opponent_kind=opponent_kind, opponent_sha256=opponent_sha256,
+                  opponent_budget_seconds=opponent_budget_seconds,
                   config_id=CONFIG, rules_version=game['rules_version'], seed_key=seed_key or secrets.token_hex(32),
                   environment_source_sha256=code_identity()['content_sha256'],
-                  inference=dict(device='cpu',policy='frozen_pool_loader',threads=1))
+                  inference=inference)
+    if opponent_kind == 'fixed_program':
+        config.update(mirror_source=str(source), mirror_sha256=mirror_sha256,
+                      mirror_cpu_core_seconds=120, mirror_wall_seconds=1200,
+                      mirror_decision_timeout_seconds=180)
     (root/'private.json').write_text(json.dumps(config)); (root/'private.json').chmod(0o600)
     with connect(root) as db:
         db.executescript('''CREATE TABLE runs(id TEXT PRIMARY KEY, token_hash TEXT UNIQUE, data TEXT);
         CREATE TABLE requests(run TEXT,id TEXT,body_hash TEXT,response TEXT,PRIMARY KEY(run,id));
         CREATE TABLE events(run TEXT, seq INTEGER, data TEXT, PRIMARY KEY(run,seq));''')
     (root/'ledger.sqlite').chmod(0o600)
-    return {k:v for k,v in config.items() if k not in ('pool','seed_key')}
+    return {k:v for k,v in config.items() if k not in ('pool','seed_key','mirror_source')}
 
 
 def create_run(root, phase='development', pair_index=0, seat=0, budget=None):
@@ -102,11 +131,13 @@ class Rejected(Exception): pass
 
 
 class PilotService:
-    def __init__(self, root, *, opponent_cpu=None):
+    def __init__(self, root, *, opponent_cpu=None, mirror_sdk_dir=None, mirror_cpu_ids=None):
         self.root=Path(root); self.config=json.loads((self.root/'private.json').read_text())
         if opponent_cpu is not None and opponent_cpu not in os.sched_getaffinity(0):
             raise ValueError('Opponent CPU is outside worker affinity')
         self.opponent_cpu=opponent_cpu
+        self.mirror_sdk_dir=Path(mirror_sdk_dir) if mirror_sdk_dir is not None else self.root.parent/'public'
+        self.mirror_cpu_ids=tuple(mirror_cpu_ids) if mirror_cpu_ids is not None else None
         self.lock=(self.root/'worker.lock').open('a')
         try: fcntl.flock(self.lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BaseException: self.lock.close(); raise
@@ -129,7 +160,14 @@ class PilotService:
         except BaseException: self.lock.close(); raise
 
     def close(self):
-        with self.mutex: self.live.clear(); self.lock.close()
+        with self.mutex:
+            try:
+                if self.config.get('opponent_kind') == 'fixed_program':
+                    for ep in self.live.values():
+                        try: ep['bot'].close()
+                        except Exception: pass
+            finally:
+                self.live.clear(); self.lock.close()
 
     def _save(self,db,rid,d):
         db.execute('UPDATE runs SET data=? WHERE id=?',(json.dumps(d),rid)); db.commit()
@@ -165,6 +203,29 @@ class PilotService:
             return dict(run_id=run_id,token=token,generation=d['generation'])
 
     def _end(self,db,rid,d,status):
+        mirror_report=None
+        if rid in self.live and self.config.get('opponent_kind') == 'fixed_program':
+            ep=self.live[rid]; bot=ep['bot']
+            try:
+                closed=bot.close()
+                d['opponent_cpu_seconds']=max(d.get('opponent_cpu_seconds',0.),closed.cpu_seconds)
+                ep['opponent_cpu_seconds']=closed.cpu_seconds
+                mirror_report=dict(source_sha256=self.config['mirror_sha256'],
+                                   cpu_seconds=closed.cpu_seconds,
+                                   active_wall_seconds=closed.active_wall_seconds,
+                                   exit_code=closed.exit_code,reason=closed.reason,
+                                   cleanup_verified=closed.cleanup_verified,
+                                   failure=str(bot.failure) if bot.failure else None)
+                if (status=='complete' and (closed.reason!='exited' or closed.exit_code!=0
+                                            or not closed.cleanup_verified or bot.failure)):
+                    status='infrastructure_error'
+                if status=='complete' and (closed.cpu_seconds > self.config['mirror_cpu_core_seconds']
+                                           or closed.active_wall_seconds > self.config['mirror_wall_seconds']):
+                    status='opponent_budget_exceeded'
+            except Exception as exc:
+                mirror_report=dict(source_sha256=self.config['mirror_sha256'],
+                                   failure=type(exc).__name__+': '+str(exc)[:240])
+                if status=='complete': status='infrastructure_error'
         result=dict(status=status,natural=status=='complete',steps=d['steps'],sources=dict(d['sources']),errors=d['errors'])
         if status=='complete':
             outcome=self.live[rid]['env'].outcome(); seat=self.live[rid]['seat']
@@ -178,6 +239,8 @@ class PilotService:
             result['opponent_search']=dict(seconds=bot.spent, cpu_seconds=ep.get('opponent_cpu_seconds',0.),
                 budget_seconds=self.config['opponent_budget_seconds'], rounds=bot.total_rounds,
                 simulation_steps=bot.total_steps, fallbacks=bot.fallbacks)
+        if mirror_report is not None:
+            result['opponent_program']=mirror_report
         if status in ('cpu_exhausted','wall_exhausted','agent_failure','memory_exhausted'):
             result['win_points']=0.
         d['status']=status; d['outcomes'].append(result); self.live.pop(rid,None)
@@ -198,6 +261,22 @@ class PilotService:
         observation.pop('legal_actions',None)  # Read the versioned paginated endpoint.
         return observation
 
+    def _new_opponent(self, rid, d, seed, seat):
+        if self.config.get('opponent_kind') != 'fixed_program':
+            return load_opponent(self.config['pool'],'harmonies',self.config['opponent'],
+                                 1-seat,seed,self.manifest)
+        from .pilot_mirror import MirrorProgram
+        from .pilot_supervisor import physical_cpu_ids
+        return MirrorProgram(root=self.root/'mirror'/rid/f"game-{d['games']}",
+                             source=Path(self.config['mirror_source']),
+                             expected_sha256=self.config['mirror_sha256'],
+                             sdk_dir=self.mirror_sdk_dir,
+                             seat=1-seat,
+                             cpu_ids=self.mirror_cpu_ids or physical_cpu_ids(2),
+                             cpu_seconds=self.config['mirror_cpu_core_seconds'],
+                             wall_seconds=self.config['mirror_wall_seconds'],
+                             decision_timeout_seconds=self.config['mirror_decision_timeout_seconds'])
+
     def _step(self,db,rid,d,action,source):
         ep=self.live[rid]; env=ep['env']; player=env.current_player
         env.step(action); d['version']+=1; d['steps']+=1
@@ -217,19 +296,35 @@ class PilotService:
             if not legal: self._end(db,rid,d,'no_legal_action'); break
             if env.current_player!=ep['seat']:
                 search=self.config.get('opponent_kind') == 'terminal_search'
+                mirror=self.config.get('opponent_kind') == 'fixed_program'
                 affinity=os.sched_getaffinity(0)
                 if search and self.opponent_cpu is not None:os.sched_setaffinity(0,{self.opponent_cpu})
-                start=time.monotonic(); cpu_start=time.thread_time()
+                start=time.monotonic(); cpu_start=ep['bot'].cpu_seconds if mirror else time.thread_time()
                 try:
-                    action=(ep['bot'].decide(env) if search else
-                            ep['bot'].decide(env.observe(env.current_player),json.loads(json.dumps(legal))))
+                    if mirror:
+                        from .pilot_mirror import make_public_outer
+                        opponent_seat=1-ep['seat']
+                        outer=make_public_outer(self._observation(env,opponent_seat),
+                                                seat=opponent_seat,version=d['version'],
+                                                games=d['games'],cpu_seconds=self.config['mirror_cpu_core_seconds'])
+                        indexed=[dict(action_index=i,action=a) for i,a in enumerate(legal)]
+                        index=ep['bot'].decide(outer,indexed)
+                        if type(index) is not int or not 0<=index<len(legal):
+                            raise ValueError('Mirror returned an invalid action index')
+                        action=legal[index]
+                    else:
+                        action=(ep['bot'].decide(env) if search else
+                                ep['bot'].decide(env.observe(env.current_player),json.loads(json.dumps(legal))))
                 finally:
-                    cpu_elapsed=time.thread_time()-cpu_start
+                    cpu_elapsed=(max(0.,ep['bot'].cpu_seconds-cpu_start) if mirror else
+                                 time.thread_time()-cpu_start)
                     if search and self.opponent_cpu is not None:os.sched_setaffinity(0,affinity)
                 d['opponent_seconds']+=time.monotonic()-start; source='opponent'
                 d['opponent_cpu_seconds']=d.get('opponent_cpu_seconds',0.)+cpu_elapsed
                 ep['opponent_cpu_seconds']=ep.get('opponent_cpu_seconds',0.)+cpu_elapsed
                 if search and ep['bot'].spent > self.config['opponent_budget_seconds']:
+                    self._end(db,rid,d,'opponent_budget_exceeded'); break
+                if mirror and ep['bot'].cpu_seconds > self.config['mirror_cpu_core_seconds']:
                     self._end(db,rid,d,'opponent_budget_exceeded'); break
             elif len(legal)==1: action=legal[0]; source='forced'
             elif d['errors']>=30: action=ep['rng'].choice(legal); source='default_random'
@@ -281,7 +376,7 @@ class PilotService:
                     self._save(db,rid,d)
                     env=game_class('harmonies')(); env.reset(seed,first_player=0)
                     self.live[rid]=dict(env=env,seat=seat,rng=random.Random(seed^731),
-                                       bot=load_opponent(self.config['pool'],'harmonies',self.config['opponent'],1-seat,seed,self.manifest))
+                                       bot=self._new_opponent(rid,d,seed,seat))
                     self._advance(db,rid,d); result=self._public(d)
                 elif method in ('budget','status'): result=self._public(d)
                 elif method=='history':

@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-30 — balanced P0 mirror opponent accepted before dose outcomes
+
+- After both frozen search opponents yielded K0 6/6 wins, select the same fixed P0 local planner as an isolated, zero-model opponent before seeing any K1/K2/K4 result. One new seed pair with both seats naturally completed 105:103 and 103:105; the physical-player action sequences matched exactly after swapping the tested side, with zero model calls and separately metered mirror CPU.
+- This is an opponent-validity and interface result. The three-seed-pair 0/1/2/4 panel still needs independent hidden seeds, complete game and call accounting, and cautious interpretation of its small sample.
+
 ## 2026-11-30 — sparse-consultation opponent calibration reached a ceiling
 
 - The same zero-online-call local planner won all six fresh paired-seat calibration games against frozen `search_180` and all six against frozen `search_900`; all 12 valid games completed naturally with zero model calls. Their average margins were +45.5 and +28.7. This is an opponent-validity finding, not a general strength ranking or a model-value result.
