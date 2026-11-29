@@ -62,6 +62,23 @@ def make_policy(cls, spec, seed=0):
         if cls.game_id != 'harmonies':
             raise ValueError('The retained Harmonies RL model is game-specific')
         policy = HarmoniesFrozenPolicy(spec)
+    elif spec.get('kind') == 'specialized_planner':
+        for key, expected in (('game', cls.game_id), ('config', cls.config_id),
+                              ('rules_version', cls.rules_version)):
+            if key in spec and spec[key] != expected:
+                raise ValueError('Planner game/config mismatch')
+        profile = (cls.game_id, spec.get('profile'))
+        if profile == ('century_spice_road', 'spice_routes_v1'):
+            from .planning_spice_routes import SpicePlans
+            policy = SpicePlans()
+        elif profile == ('century_a_new_world', 'new_world_routes_v1'):
+            from .planning_new_world_routes import NewWorldPlans
+            policy = NewWorldPlans()
+        elif profile == ('clever', 'clever_combinations_v1'):
+            from .planning_clever_combinations import CleverCombinations
+            policy = CleverCombinations(seed)
+        else:
+            raise ValueError('Unsupported specialized planner profile for this game')
     else:
         policy = FeaturePolicy(cls, spec, seed)
     if guard == 'targi_trader_acyclic_v1':

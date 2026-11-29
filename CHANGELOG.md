@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-29 — specialized planning over all formal duel games
+
+- Explore full game-specific decisions and ablations across 16 tasks. Spice Road, New World, Targi and Clever exceed both the corresponding frozen legacy and prior white-box anchor on fresh paired games. Retain separate negative and complementary findings.
+
 ## 2026-11-29 — first cross-game white-box baseline panel
 
 - Evaluate 15 rule-only candidates without model weights against frozen legacy and search references. Targi, Century: A New World and Splendor meet the exploratory positive legacy gate. Other candidates retain their individual results and are not promoted as a group.

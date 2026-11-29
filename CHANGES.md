@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — deeper per-game white-box planner release
+
+- Add opt-in public strategies for both Century games and Clever, a trusted round planner for Targi, legality and live-state tests, and the cross-game report. Preserve the previous official pool.
+
 ## 2026-11-29 — game-specific public-planner candidates
 
 - Add rule-based profiles for the other 15 formal duel tasks, bounded public-belief planning, paired evaluation tooling and fixed-source result documentation. Harmonies keeps the existing P0.
