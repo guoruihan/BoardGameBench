@@ -1,5 +1,10 @@
 # Engineering changes
 
+## 2026-11-29 — Agent capability validation design
+
+- Record a falsifiable V2 capability ladder and task-validity gates for rule changes, opponent lineages, blind paired evaluation and resource accounting.
+- Link the design from the V2 overview and retain an iterative task record; this update adds no rule variants, Agent trials or benchmark result.
+
 ## 2026-11-29 — capacity and architecture experiment design
 
 - Document the complete, gated experiment space for model width, representation, policy/value heads, learning signals and data scale, with a measured 1/2/4 jobs-per-GPU packing gate, per-host CPU budgets and resource ceilings.
