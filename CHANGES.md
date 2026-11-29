@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — four-arm consultation-dose protocol
+
+- Document a nested fixed schedule for 0/1/2/4 consultations in one paired Harmonies cohort, including the current L2-only runner gaps, zero-call hard cap, frozen adapter requirement and per-arm resource accounting. No new dose-run implementation or games are claimed.
+
 ## 2026-11-29 — bounded strategic-goal pilot artifact and audit
 
 - Run one opt-in GPT-6.2 Harmonies L2 condition with a fixed local C++ planner that accepts bounded public card/layout goals, retaining the exact prior binary for zero-goal fallback. Publish a mechanism report and public-state counterfactual audit; keep binaries, source, trajectories, launch script and private routing in ignored local outputs.

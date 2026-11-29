@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-29 — fixed-timing consultation dose design
+
+- Predefine an exploratory 0/1/2/4 sparse-consultation comparison on the same frozen strategic-memory adapter, nested own-turn schedules and paired hidden seeds/seats. A three-seed-pair pilot measures feasibility and variance; a later held-out paired comparison is required for an online-value claim. Adaptive consultation timing remains a separate question.
+
 ## 2026-11-29 — sparse macro-memory mechanism screen
 
 - One GPT-6.2-Astra L2 Harmonies game completed with two settled consultations. An Agent-authored persistent card/layout plan entered six later searches and a fixed-public-state zero-goal comparison changed placement actions; both advised cards completed for 32 direct points. This establishes strategic-control feasibility in the frozen local planner prototype, not online score gain, consultation-timing intelligence or integration with the project's frozen RL/search broker.
