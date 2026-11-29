@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — Harmonies P0 search exploration
+
+- Record paired evaluation of lightweight P0 planner variants, their decision latency, and the unchanged P0 strength reference. Local sources, frozen binaries and full game ledgers remain in ignored experiment outputs.
+
 ## 2026-11-30 — isolated fixed-program mirror opponent
 
 - Add an opt-in `mirror_p0` opponent for fresh, hash-pinned P-profile cohorts. The trusted referee sends only the opponent seat's public observation and indexed legal actions to a separate sandbox running the frozen zero-goal `play.Policy` and `planner_base`; mirror CPU and wall usage are recorded separately, and invalid actions fail closed.

@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-29 — Harmonies P0 search budget and ranking screen
+
+- Compare search time, candidate width, rollout emphasis and scoring changes against frozen P0. The leading development variant did not show a stable gain on fresh paired seeds at either tested budget.
+
 ## 2026-11-30 — balanced P0 mirror opponent accepted before dose outcomes
 
 - After both frozen search opponents yielded K0 6/6 wins, select the same fixed P0 local planner as an isolated, zero-model opponent before seeing any K1/K2/K4 result. One new seed pair with both seats naturally completed 105:103 and 103:105; the physical-player action sequences matched exactly after swapping the tested side, with zero model calls and separately metered mirror CPU.
