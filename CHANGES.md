@@ -1,5 +1,10 @@
 # Engineering changes
 
+## 2026-11-29 — in-game strategist fusion contract
+
+- Specify black-box policy routing and the proposed bounded RL-candidate/search-objective interface for strategic commands; distinguish existing `win/score` support from the animal/terrain component hook still to be built.
+- Keep the model outside the trusted search/referee boundary and preserve per-game policy state and cumulative search cost. Documentation only; no new controller or model trial.
+
 ## 2026-11-29 — budgeted in-game strategist protocol
 
 - Document the proposed in-game consultation boundary, structured high-level control, local call gate, deterministic fallback and cost accounting for a fixed Harmonies executor.

@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-29 — RL/search fusion and claim boundary specified
+
+- Define a black-box routing pilot and a stronger gray-box search-goal test using the same frozen RL advice, search candidates, rollout budget and public-state information across arms.
+- Require a validated animal/terrain terminal-component objective before claiming that high-level commands steer search. Existing search supports only win/total-score objectives, so no new capability result follows from this design.
+
 ## 2026-11-29 — budgeted in-game strategic control selected as V2 priority
 
 - The current proposed ability is sparse in-game strategic direction: a language model chooses high-level mode and future consultation timing while a fixed local policy executes atomic actions.
