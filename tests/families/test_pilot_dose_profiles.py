@@ -41,6 +41,7 @@ def test_four_doses_are_paired_and_have_only_the_request_cap_difference():
             (seed, seat) for seed in (101, 102, 103) for seat in (0, 1)}
         budget = DEPLOYMENT_BUDGETS[profile]
         assert budget.max_model_requests == calls
+        assert budget.decision_timeout_seconds == 1100
         assert (budget.max_input_tokens, budget.max_output_tokens) == (16_000 * calls, 4096 * calls)
         assert (budget.max_input_tokens_per_request, budget.max_output_tokens_per_request) == (16_000, 4096)
         for resource in ('max_gt_games', 'active_wall_seconds', 'cpu_cores', 'cpu_core_seconds',

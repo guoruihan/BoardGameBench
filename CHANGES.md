@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-30 — long opponent response handling for dose cohorts
+
+- Raise the shared P0/P1/P2/P4 per-decision wait to 1,100 seconds, below the unchanged 1,200-second whole-match wall cap. A `search_900` referee response exceeded the original 180-second wait and produced an invalid `agent_failure` during zero-call calibration; preserve that run as a failed infrastructure probe and rerun fresh calibration roots.
+
 ## 2026-11-30 — parallel sparse-consultation dose runner
 
 - Add program-only P0/P1/P2/P4 profiles with matched local budgets and hard per-game model-call caps of 0/1/2/4. Keep the model SDK importable for P0 and treat an unfinished program match as a failure without random takeover.

@@ -61,7 +61,7 @@ PROGRAM_ONLY_PROFILES = frozenset(("L2", *DOSE_PROFILES))
 for _profile, _calls in zip(DOSE_PROFILES, (0, 1, 2, 4)):
     DEPLOYMENT_BUDGETS[_profile] = Budget(
         1, _calls, 16_000 * _calls, 4096 * _calls, 4096, 1200, 2, 120, 8,
-        max_input_tokens_per_request=16_000, decision_timeout_seconds=180,
+        max_input_tokens_per_request=16_000, decision_timeout_seconds=1100,
     )
 
 
