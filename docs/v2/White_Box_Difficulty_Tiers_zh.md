@@ -1,5 +1,7 @@
 # 16 个双人任务的白盒难度档
 
+当前评测使用[重新标定的 V3 三档清单与结果](pilot/White_Box_Retier_zh.md)。
+
 强档固定为 `v2.0.0` 的原版白盒，每款游戏单独标定。棋力对比使用官方规则和胜点，三档须同时通过强对中、中对低、强对低三条直接对阵。策略由评测器运行，参赛 Agent 通过正常对局与其交互。[V2 评测契约](Agent_Designed_Strategic_Interface_zh.md)
 
 Machi Koro 的新版强档和独立验证见 [Machi Koro 地标竞速白盒](pilot/Machi_Koro_Race_Planner_zh.md)。此页记录原版三档的校准结果。

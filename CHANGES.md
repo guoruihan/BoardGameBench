@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — BoardGameBench 2.1.0
+
+- Update the package and runtime versions to `2.1.0`. Publish the evaluator's V3 roster for all 16 duel games and document the direct matchups. Add the chosen Dominion low tier and the El Dorado middle and low tiers to the evaluator's policy factory.
+
 ## 2026-11-29 — targeted white-box opponents for ten duel settings
 
 - Add the game-specific planners and growth or action-family profiles. Add a V2 opponent roster for the verified strong tiers and the previously calibrated middle and weak tiers. The roster also selects the Machi Koro race planner.

@@ -1,0 +1,151 @@
+{
+  "format": "boardbench_white_box_difficulty_v1",
+  "strong_anchor": "v2_specialized_white_box",
+  "pool_sha256": "bff20b640b62f083d1902a03a29b4dbb2df3486d0b463c49f9d619aa5d5a5141",
+  "games": {
+    "calico": {
+      "config": "standard_teal_purple_sizecats_duo",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "calico_sequence_v1",
+        "middle": "strong",
+        "weak": "mild"
+      }
+    },
+    "cascadia": {
+      "config": "standard_all_a_duo",
+      "rules_version": "2021_base_designer_2023",
+      "tiers": {
+        "strong": "cascadia_reserve_v1",
+        "middle": "strong",
+        "weak": "mild"
+      }
+    },
+    "century_a_new_world": {
+      "config": "original_A1_B1_C1_D1_duo",
+      "rules_version": "2019-03-12.v1",
+      "tiers": {
+        "strong": "strong",
+        "middle": "base",
+        "weak": "rank"
+      }
+    },
+    "century_spice_road": {
+      "config": "base_2017_duo",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "strong",
+        "middle": "base",
+        "weak": "soft"
+      }
+    },
+    "clever": {
+      "config": "original_sheet_duo_six_rounds",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "strong",
+        "middle": "base",
+        "weak": "soft"
+      }
+    },
+    "dominion": {
+      "config": "second_edition_first_game_duo",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "dominion_threshold_v1",
+        "middle": "strong",
+        "weak": "dominion_rank92"
+      }
+    },
+    "el_dorado": {
+      "config": "2017_first_route_duo_no_caves",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "el_dorado_turn_v1",
+        "middle": "el_dorado_distance_v1",
+        "weak": "el_dorado_greedy_v1"
+      }
+    },
+    "gizmos": {
+      "config": "cmon_2018_duo",
+      "rules_version": "2",
+      "tiers": {
+        "strong": "gizmos_turns_v1",
+        "middle": "strong",
+        "weak": "light"
+      }
+    },
+    "harmonies": {
+      "config": "side_a_base32_no_spirits_duo",
+      "rules_version": "harmonies_duo_a_base32_v1",
+      "tiers": {
+        "strong": "strong",
+        "middle": "middle",
+        "weak": "weak"
+      }
+    },
+    "jaipur": {
+      "config": "space_cowboys_2019_duo_match",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "jaipur_trade_v1",
+        "middle": "strong",
+        "weak": "rank"
+      }
+    },
+    "machi_koro": {
+      "config": "classic_2014_base_duo",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "machi_race_v1",
+        "middle": "strong",
+        "weak": "near"
+      }
+    },
+    "patchwork": {
+      "config": "classic_corrected_duo",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "patchwork_market_v1",
+        "middle": "strong",
+        "weak": "rank"
+      }
+    },
+    "splendor": {
+      "config": "classic_2014_duo",
+      "rules_version": "2",
+      "tiers": {
+        "strong": "splendor_turns_v1",
+        "middle": "strong",
+        "weak": "light"
+      }
+    },
+    "stone_age": {
+      "config": "classic_base_duo",
+      "rules_version": "classic_2008_2014",
+      "tiers": {
+        "strong": "stone_growth_v1",
+        "middle": "strong",
+        "weak": "rank"
+      }
+    },
+    "targi": {
+      "config": "original_2012_duo",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "strong",
+        "middle": "base",
+        "weak": "rank"
+      }
+    },
+    "toy_battle": {
+      "config": "castle_field_intro_duo",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "toy_battle_families_v1",
+        "middle": "strong",
+        "weak": "base"
+      }
+    }
+  }
+}

@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-29 — V2.1.0 opponent difficulty calibration
+
+- Freeze the latest white-box opponents as the highest tier and recalibrate both lower tiers in eleven games. All 48 direct comparisons meet the seed-paired acceptance criteria. Of 4,604 scheduled confirmation games supporting the roster, 4,603 ended naturally. Seven edges in Dominion, Splendor and El Dorado use 672 newly confirmed games.
+
 ## 2026-11-29 — ten targeted white-box upgrades
 
 - Verify ten selected profiles against the released white-box strong tiers, with eight also ahead of frozen legacy RL on the final paired panels. The final suite recorded 4,606 natural endings and two official Jaipur rule uncertainties across 4,608 scheduled games. Publish matched legacy changes for Dominion and Gizmos and separate fixed-candidate confirmation panels for the narrower strong-tier gains.

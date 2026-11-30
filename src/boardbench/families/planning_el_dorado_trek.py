@@ -42,6 +42,7 @@ _CARD_PRIORITY = {
 # Beam width, resource-distance mix, purchase weight, lagging explorer
 # weight, and the value of occupying an opponent's best route.
 _SETTINGS = (9, 0.86, 0.68, 1.01, 0.20)
+_DISTANCE_SETTINGS = (1, 0.13, 0.82, 1.15, 0.12)
 
 
 def _collection(obs, seat):
@@ -298,11 +299,12 @@ def _move_options(pos, other, hand, left, flags, blockade_keys):
 class ElDoradoTrek:
     """Plan deterministic moves using only the current public observation."""
 
-    def __init__(self):
+    def __init__(self, *, distance_profile=False):
+        self.settings = _DISTANCE_SETTINGS if distance_profile else _SETTINGS
         self.plan = []
 
     def _purchase_values(self, obs, positions, collection, blockades, distances):
-        _, route_mix, _, lag, _ = _SETTINGS
+        _, route_mix, _, lag, _ = self.settings
         before = _quality(positions, distances, lag)
         own = dict(collection)
         need = max((distances[p] for p in positions if p is not None), default=0.0)
@@ -362,7 +364,7 @@ class ElDoradoTrek:
         return next(a for a in legal if a["type"] == "end_turn")
 
     def _movement(self, obs, hand, positions, other, candidates, original):
-        width, _, shop_weight, lag, denial = _SETTINGS
+        width, _, shop_weight, lag, denial = self.settings
         blockades = _blockade_keys(obs["blockades"])
         flags = sum(1 << i for i, b in enumerate(blockades) if b)
         blocked_baseline = tuple(b for b in other if b is not None)
@@ -489,7 +491,7 @@ class ElDoradoTrek:
         own, other = tuple(p["pawns"]), tuple(obs["players"][1 - seat]["pawns"])
         blockade_keys = _blockade_keys(obs["blockades"])
         collection = _collection(obs, seat)
-        _, mix, _, _, _ = _SETTINGS
+        _, mix, _, _, _ = self.settings
         metric = _travel(collection, blockade_keys, mix)
         if phase == "discard":
             if len(p["hand"]) <= 2:

@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from .base import FEATURE_DIM
 from .joint_pool import load_opponent, verify_pool
 from .play import action_features, make_policy, policy_seed
 from .planning_stone_rounds import StoneRoundDelivery
@@ -23,6 +24,7 @@ _TRUSTED = {
 }
 _RANK_WEIGHTS = {
     'rank': (1,),
+    'dominion_rank92': (92, 6, 2),
     'mild': (86, 10, 3, 1),
     'near': (76, 18, 5, 1),
     'soft': (65, 22, 9, 4),
@@ -93,6 +95,12 @@ def make_calibration_policy(game, candidate, seat, seed, pool=None, manifest=Non
                        'jaipur_trade_v1', 'cascadia_reserve_v1', 'dominion_threshold_v1'):
         policy = make_policy(cls, {'kind': 'specialized_planner', 'profile': candidate},
                              policy_seed(seed, seat))
+    elif (game, candidate) == ('el_dorado', 'el_dorado_distance_v1'):
+        from .planning_el_dorado_trek import ElDoradoTrek
+        policy = ElDoradoTrek(distance_profile=True)
+    elif (game, candidate) == ('el_dorado', 'el_dorado_greedy_v1'):
+        weights = [1.0] + [0.0] * (FEATURE_DIM - 1)
+        policy = make_policy(cls, {'kind': 'heuristic', 'weights': weights}, policy_seed(seed, seat))
     elif (game, candidate) == ('stone_age', 'stone_growth_v1'):
         return StoneRoundDelivery(cls, seat, policy_seed(seed, seat), growth=True).decide
     elif (game, candidate) == ('patchwork', 'patchwork_market_v1'):

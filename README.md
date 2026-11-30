@@ -1,10 +1,10 @@
 # BoardGameBench
 
-## V2.0.0：Agent 自主开发工具与黑盒对手评测
+## V2.1.0 白盒对手与 Agent 自主工具评测
 
-当前[任务定义](docs/v2/Agent_Designed_Strategic_Interface_zh.md)要求 Agent 在有限资源下自行开发搜索、学习或其他策略工具；V2.0.0 的 16 个白盒基线只在评测方充当黑盒对手，不向 Agent 提供代码、权重或规划接口。按游戏标定难度档后，在配对种子和座位上比较直接决策、同一冻结提交的零调用／少量调用／每步调用条件及实际成本。原有共享白盒工具和稀疏咨询试跑属于历史方案与机制证据。
+V2.1.0 为 16 个双人任务发布高、中、低三档对手，以最新白盒固定高档，并用换座对局逐游戏标定。Agent 在有限资源下自行开发搜索、学习或其他策略工具，通过正常对局与评测方运行的黑盒对手交互。评测比较直接决策和同一冻结提交在零次、少量、每步可调用模型时的胜点及实际成本。
 
-[V2.0.0 策略清单、复跑入口和证据边界](docs/v2/README.md) · [评测任务定义](docs/v2/Agent_Designed_Strategic_Interface_zh.md)
+[V2.1.0 评测入口](docs/v2/README.md) · [三档校准结果](docs/v2/pilot/White_Box_Retier_zh.md) · [评测任务定义](docs/v2/Agent_Designed_Strategic_Interface_zh.md)
 
 2026-11-15 冻结 V1，标签 `v1-final`。参见[收尾清单、版本和产物边界](docs/V1_Closeout_zh.md)。
 
