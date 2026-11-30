@@ -1,5 +1,11 @@
 # Engineering changes
 
+## 2026-11-30 — sixteen-game course evaluation
+
+- Extend the original-game course runner to all 16 V3 games and nine native Agent models. Retain the four-game defaults for reproducing the first batch.
+- Carry forward validated complete cases and recover cache-only submission failures from trusted snapshots. Preserve the first batch's result files and source submissions.
+- Support opt-in backoff for explicit Anthropic HTTP 429 rejections under the existing request deadline and ledger reservation.
+
 ## 2026-11-30 — isolated course Agent runner
 
 - Add the four-game course runner, public task packs, V3 referee mode, immutable submissions, and isolated native Codex and Claude Code development.

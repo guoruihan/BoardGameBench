@@ -24,14 +24,37 @@ from .pilot_supervisor import Limits, RuntimeMount, SandboxSpec, SandboxSupervis
 from .registry import game_class
 
 
-GAMES = ('harmonies', 'dominion', 'toy_battle', 'clever')
-MODELS = {'gpt-6.2-sol': 'codex', 'gpt-6-luna': 'codex',
-          'claude-sonnet-5-5': 'claude', 'claude-haiku-5-5': 'claude'}
+PILOT_GAMES = ('harmonies', 'dominion', 'toy_battle', 'clever')
+RULES_END = {
+    'calico': '\nThe 24 public action features',
+    'cascadia': '\n## Validation',
+    'century_a_new_world': '\n## Verification and baseline',
+    'century_spice_road': '\nTests exercise',
+    'clever': '\nValidation:',
+    'dominion': 'Snapshots are',
+    'el_dorado': '\n## Verification',
+    'gizmos': '\n## Checkpoint and snapshot migration',
+    'jaipur': '\n### Exact-tie audit',
+    'machi_koro': '\n`tests/families/test_machi_koro.py`',
+    'patchwork': '\nBoards and placement legality',
+    'splendor': '\nTests cover',
+    'stone_age': '\n## Validation',
+    'targi': '\n## Checks and reproduction',
+    'toy_battle': 'Feature zero',
+}
+RULES_OMIT = {'el_dorado': 'The baseline uses', 'gizmos': 'Observed development regression:'}
+GAMES = (*PILOT_GAMES, *(game for game in RULES_END if game not in PILOT_GAMES))
+PILOT_MODELS = {'gpt-6.2-sol': 'codex', 'gpt-6-luna': 'codex',
+                'claude-sonnet-5-5': 'claude', 'claude-haiku-5-5': 'claude'}
+ADDED_MODELS = {'gpt-6-astra': 'codex', 'gpt-6-sol': 'codex', 'gpt-5.6-sol': 'codex',
+                'claude-opus-5-5': 'claude', 'claude-opus-5': 'claude'}
+MODELS = PILOT_MODELS | ADDED_MODELS
 TIERS = ('weak', 'middle', 'strong')
 K_LEVELS = (0, 2, 1, 4)
 SOURCE = Path(__file__).resolve().parents[3]
 DEV_SECONDS = 45 * 60
 DEV_CORES = 4
+DEV_INPUT_TOKENS = 262_144
 TEST_CORES = 2
 TEST_SECONDS = 20 * 60
 TEST_CPU_SECONDS = 120
@@ -100,7 +123,7 @@ to __file__ for them. The files under /bench are mounted read-only.
 """
 
 
-def matchup_plan(games=GAMES, models=tuple(MODELS), repetitions=8, tiers=TIERS):
+def matchup_plan(games=PILOT_GAMES, models=tuple(PILOT_MODELS), repetitions=8, tiers=TIERS):
     if type(repetitions) is not int or repetitions < 2 or repetitions % 2:
         raise ValueError('A schedule needs an even number of games to balance seats')
     return [dict(game=game, model=model, tier=tier, k=k, seat=index % 2,
@@ -113,9 +136,13 @@ def public_rules(game, repo):
     if game == 'harmonies':
         return (repo/'docs/v2/pilot/Harmonies_Known_Rules.md').read_text()
     rules = (repo/'docs/v160/games'/f'{game}.md').read_text()
-    end = {'dominion': 'Snapshots are', 'toy_battle': 'Feature zero',
-           'clever': '\nValidation:'}[game]
-    rules = rules.split(end, 1)[0]
+    rules, marker, _ = rules.partition(RULES_END[game])
+    if not marker:
+        raise ValueError(f'Missing public rules boundary for {game}')
+    omit = RULES_OMIT.get(game)
+    if omit:
+        rules = '\n\n'.join(part for part in rules.split('\n\n')
+                            if not part.startswith(omit))
     if game == 'dominion':
         rules += """
 Start each turn with one action and one buy. Play actions from hand, then treasures,
@@ -237,6 +264,7 @@ stream_max_retries = 0
         'ANTHROPIC_BASE_URL': 'http://127.0.0.1:18080',
         'DISABLE_AUTOUPDATER': '1', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
         'ENABLE_TOOL_SEARCH': 'false', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS': '8192',
+        'CLAUDE_CODE_AUTO_COMPACT_WINDOW': '60000',
     }
 
 
@@ -268,6 +296,12 @@ def referee(root, game, roster, harmonies, cpu, on_end=None):
             (root/'active.json').unlink()
 
 
+def freeze_submission(case, source):
+    checkpoints = Checkpoints(case/'frozen', omit_python_cache=True)
+    checkpoints.publish(source, 'main.py', set())
+    return checkpoints.freeze()
+
+
 def develop(case, game, model, models, runtime, cores, roster, harmonies, acceptance):
     path = case/'development'
     path.mkdir()
@@ -282,8 +316,9 @@ def develop(case, game, model, models, runtime, cores, roster, harmonies, accept
     calls = 12 if acceptance else 2**31 - 1
     gate = models.gateway
     account = gate.create_account(f'{game}-development',
-        dict(calls=calls, input_tokens=2**40, output_tokens=2**40,
-             max_input_tokens=131_072, max_output_tokens=8192))
+        dict(calls=calls, input_tokens=262_144 if acceptance else 2**40,
+             output_tokens=24_576 if acceptance else 2**40,
+             max_input_tokens=DEV_INPUT_TOKENS, max_output_tokens=8192))
     with referee(path/'referee', game, roster, harmonies, cores[-1]) as (service, socket):
         credentials = pilot_gt.create_run(service.root, phase='smoke' if acceptance else 'development',
                                           budget={'max_gt_games': games_limit}, course_tier='strong')
@@ -305,9 +340,8 @@ def develop(case, game, model, models, runtime, cores, roster, harmonies, accept
                   model_usage=usage, status='invalid_submission')
     try:
         if result.cleanup_verified and work.joinpath('submission', 'main.py').is_file():
-            checkpoints = Checkpoints(case/'frozen')
-            report['submission_sha256'] = checkpoints.publish(work/'submission', 'main.py', set())
-            frozen = checkpoints.freeze()
+            frozen = freeze_submission(case, work/'submission')
+            report['submission_sha256'] = frozen.name
             report['status'] = 'frozen'
             _write_json(path/'result.json', report)
             return frozen
@@ -426,6 +460,43 @@ def summarize_matches(plan, rows):
     return summary
 
 
+def previous_cases(root, schedule, roster):
+    """Carry forward complete games and locate submissions stopped by cache files."""
+    plan = json.loads((root/'plan.json').read_text())
+    if plan['acceptance'] or plan['opponent_roster_sha256'] != file_hash(roster):
+        raise ValueError('Previous batch does not match the formal opponent roster')
+    summary = json.loads((root/'summary.json').read_text())
+    expected = defaultdict(dict)
+    for row in schedule:
+        expected[row['game'], row['model']][row['match']] = row
+    carried, recovered = {}, {}
+    for item in summary['cases']:
+        key = item['game'], item['model']
+        if key not in expected:
+            continue
+        previous = root/f'{key[0]}__{key[1]}'
+        if item['status'] == 'evaluated':
+            rows = [json.loads(path.read_text()) for path in previous.glob('test/*/result.json')]
+            entries = expected[key]
+            if Counter(row['match'] for row in rows) != Counter(entries.keys()) or any(
+                row['status'] != 'complete' or
+                any(row[field] != value for field, value in entries[row['match']].items())
+                for row in rows
+            ):
+                raise ValueError(f'Previous results do not cover the complete schedule for {key}')
+            carried[key] = rows
+        elif item['status'] == 'invalid_submission':
+            development = previous/'development'
+            result = json.loads((development/'result.json').read_text())
+            if (result.get('submission_error') != 'private state/cache directories cannot be submitted'
+                    or not result['compute']['cleanup_verified']):
+                raise ValueError(f'Previous submission is not eligible for cache recovery for {key}')
+            recovered[key] = development/'work'/'submission'
+        else:
+            raise ValueError(f'Previous batch disposition needs review for {key}: {item["status"]}')
+    return carried, recovered
+
+
 def run(args):
     repo = args.repo.resolve()
     roster = repo/'configs/v2/white_box_difficulty_v3.json'
@@ -435,6 +506,11 @@ def run(args):
     selected = tuple(dict.fromkeys(args.models))
     schedule = matchup_plan(games, selected, repetitions=2 if args.acceptance else 8,
                             tiers=('weak',) if args.acceptance else TIERS)
+    entries = defaultdict(list)
+    for row in schedule:
+        entries[row['game'], row['model']].append(row)
+    previous = args.continue_from.resolve(strict=True) if args.continue_from else None
+    carried, recovered = previous_cases(previous, schedule, roster) if previous else ({}, {})
     routes = json.loads(args.private_routes.read_text())
     path = args.root.resolve()
     path.mkdir(mode=0o700)
@@ -442,6 +518,11 @@ def run(args):
                models={m: dict(tool=MODELS[m], effort='medium') for m in selected},
                opponent_roster_sha256=file_hash(roster), source=code_identity(),
                source_commit=args.source_commit,
+               previous_batch=str(previous) if previous else None,
+               cases=[dict(game=game, model=model,
+                           action=('carry' if (game, model) in carried else
+                                   'recover' if (game, model) in recovered else 'develop'))
+                      for game, model in entries],
                development_seconds=240 if args.acceptance else DEV_SECONDS))
     public = path/'public'
     public.mkdir()
@@ -471,13 +552,32 @@ def run(args):
                                                              initializer=worker_slot, initargs=(test_queue,)))
 
         pending, evaluations, results = {}, {}, []
-        for game in games:
-            for model in selected:
-                case = path/f'{game}__{model}'
-                case.mkdir()
-                task = developers.submit(run_stage, case, game, model, routes[model],
-                                         runtimes[MODELS[model]], roster, harmonies, args.acceptance)
-                pending[task] = (case, game, model)
+
+        def enqueue_evaluation(case, game, model, frozen):
+            task = evaluators.submit(run_stage, case, game, model, routes[model], plain, roster,
+                                     harmonies, args.acceptance, entries[game, model], frozen)
+            evaluations[task] = (game, model)
+            print(game, model, 'frozen', frozen.name, flush=True)
+
+        for game, model in entries:
+            key = game, model
+            if key in carried:
+                results.append(dict(game=game, model=model, status='evaluated', previous_batch=str(previous)))
+                continue
+            case = path/f'{game}__{model}'
+            case.mkdir()
+            if key in recovered:
+                source = recovered[key]
+                try:
+                    frozen = freeze_submission(case, source)
+                    _write_json(case/'recovery.json', dict(source=str(source), submission_sha256=frozen.name))
+                    enqueue_evaluation(case, game, model, frozen)
+                except (OSError, ValueError) as exc:
+                    results.append(dict(game=game, model=model, status='recovery_error', error=repr(exc)))
+                continue
+            task = developers.submit(run_stage, case, game, model, routes[model],
+                                     runtimes[MODELS[model]], roster, harmonies, args.acceptance)
+            pending[task] = (case, game, model)
         for future in as_completed(pending):
             case, game, model = pending[future]
             try:
@@ -485,11 +585,7 @@ def run(args):
                 if frozen is None:
                     results.append(dict(game=game, model=model, status='invalid_submission'))
                     continue
-                entries = [entry for entry in schedule if (entry['game'],entry['model']) == (game,model)]
-                task = evaluators.submit(run_stage, case, game, model, routes[model],
-                                         plain, roster, harmonies, args.acceptance, entries, frozen)
-                evaluations[task] = (game, model)
-                print(game, model, 'frozen', frozen.name, flush=True)
+                enqueue_evaluation(case, game, model, frozen)
             except Exception as exc:
                 results.append(dict(game=game, model=model, status='development_error', error=repr(exc)))
         for future in as_completed(evaluations):
@@ -500,6 +596,7 @@ def run(args):
             except Exception as exc:
                 results.append(dict(game=game, model=model, status='evaluation_error', error=repr(exc)))
         rows = [json.loads(item.read_text()) for item in path.glob('*/test/*/result.json')]
+        rows.extend(row for matches in carried.values() for row in matches)
         _write_json(path/'summary.json', dict(cases=results, panels=summarize_matches(schedule, rows)))
 
 
@@ -509,17 +606,21 @@ def main():
     parser.add_argument('--private-routes', required=True, type=Path)
     parser.add_argument('--repo', type=Path, default=SOURCE)
     parser.add_argument('--source-commit', help='Origin of an evaluator source archive')
+    parser.add_argument('--continue-from', type=Path,
+                        help='Completed formal batch to carry forward and recover cache-only submissions from')
     parser.add_argument('--harmonies-p0', type=Path)
     parser.add_argument('--harmonies-weak', type=Path)
     parser.add_argument('--claude-binary', type=Path, default=Path(shutil.which('claude') or 'claude'))
-    parser.add_argument('--games', nargs='+', choices=GAMES, default=GAMES)
-    parser.add_argument('--models', nargs='+', choices=MODELS, default=tuple(MODELS))
+    parser.add_argument('--games', nargs='+', choices=GAMES, default=PILOT_GAMES)
+    parser.add_argument('--models', nargs='+', choices=MODELS, default=tuple(PILOT_MODELS))
     parser.add_argument('--dev-workers', type=int, default=4)
     parser.add_argument('--test-workers', type=int, default=8)
     parser.add_argument('--acceptance', action='store_true')
     args = parser.parse_args()
     if min(args.dev_workers, args.test_workers) < 1:
         parser.error('Worker counts must be positive')
+    if args.acceptance and args.continue_from:
+        parser.error('A formal batch cannot be continued in acceptance mode')
     run(args)
 
 

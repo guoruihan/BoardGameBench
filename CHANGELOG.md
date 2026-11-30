@@ -1,5 +1,10 @@
 # Research milestones
 
+## 2026-11-30 — nine-model, sixteen-game course batch protocol
+
+- Cross nine fixed models with all 16 V3 original games at medium reasoning effort. The schedule has 13,824 blind games. Carry forward 1,056 completed games from the first batch and verify the original submissions for the five pending cases before scheduling their tests.
+- Retain the 45-minute development budget, four strong-opponent practice games, three opponent tiers and eight independent openings per consultation cap and tier. Record the source batch and submission hash for joined results.
+
 ## 2026-11-30 — four-model original-game course batch protocol
 
 - Set the first cohort to Harmonies, Dominion, Toy Battle and Clever, with one stronger and one economical model per native Agent tool. Each 45-minute development task allows four V3 strong practice games. The frozen submission faces all three difficulty tiers at four consultation caps, with eight independent openings per cell and balanced seats.

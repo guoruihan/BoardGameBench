@@ -35,7 +35,7 @@ def _open_directory(path: Path) -> int:
 
 
 def safe_snapshot(source: Path, dest: Path, max_bytes: int = 64 * 1024**2,
-                  max_files: int = 10000) -> dict[str, int]:
+                  max_files: int = 10000, *, omit_python_cache: bool = False) -> dict[str, int]:
     """Copy regular files/directories to a new trusted directory; reject links.
 
     Limits include all directory entries (directories count toward max_files).
@@ -70,6 +70,8 @@ def safe_snapshot(source: Path, dest: Path, max_bytes: int = 64 * 1024**2,
             if before.st_dev != source_device:
                 raise SnapshotError('Filesystem mount crossings are forbidden')
             if stat.S_ISDIR(before.st_mode):
+                if omit_python_cache and name == '__pycache__':
+                    continue
                 child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
                                 dir_fd=source_fd)
                 try:

@@ -1,12 +1,16 @@
 from collections import Counter
 import io
 import json
+from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 
 from boardbench.families import pilot_gt
 from boardbench.families.course_gateway import MessagesGateway
-from boardbench.families.course_run import GAMES, matchup_plan, example_trace
+from boardbench.families.course_run import (GAMES, MODELS, example_trace, freeze_submission,
+                                           matchup_plan, previous_cases, public_rules)
+from boardbench.families.evaluate import file_hash
 from boardbench.families.pilot_gateway import Gateway, GatewayError
 
 
@@ -20,6 +24,10 @@ def test_full_plan_has_balanced_independent_jobs():
     cells = Counter((r['game'], r['model'], r['tier'], r['k'], r['seat']) for r in plan)
     assert set(cells.values()) == {4}
     assert all('seed' not in row and 'pair' not in row for row in plan)
+    assert set(GAMES) == set(json.loads(Path(ROSTER).read_text())['games'])
+    expanded = matchup_plan(GAMES, MODELS)
+    assert len(expanded) == 13_824
+    assert sum(row['k'] for row in expanded) == 24_192
 
 
 @pytest.mark.parametrize('game', GAMES)
@@ -29,6 +37,53 @@ def test_examples_have_only_one_legal_seat(game):
     assert all(row['observation']['player'] == 0 for row in trace)
     assert all(row['observation']['current_player'] == 0 for row in trace)
     assert all(row['legal_actions'][row['action_index']] for row in trace)
+    rules = public_rules(game, Path.cwd())
+    assert rules.strip()
+    assert 'Observed development regression:' not in rules
+
+
+def test_course_freeze_omits_only_python_cache(tmp_path):
+    submission = tmp_path/'submission'
+    submission.mkdir()
+    (submission/'main.py').write_text('print(1)\n')
+    cache = submission/'__pycache__'
+    cache.mkdir()
+    (cache/'main.pyc').write_bytes(b'cached')
+    frozen = freeze_submission(tmp_path/'case', submission)
+    assert (cache/'main.pyc').read_bytes() == b'cached'
+    assert not (frozen/'__pycache__').exists()
+    assert (frozen/'main.py').read_bytes() == (submission/'main.py').read_bytes()
+    (submission/'.codex').mkdir()
+    with pytest.raises(ValueError, match='private state/cache'):
+        freeze_submission(tmp_path/'other', submission)
+
+
+def test_previous_cases_requires_the_full_matching_schedule(tmp_path):
+    model = 'gpt-6.2-sol'
+    schedule = matchup_plan(('clever', 'toy_battle'), (model,), repetitions=2)
+    (tmp_path/'plan.json').write_text(json.dumps(dict(
+        acceptance=False, opponent_roster_sha256=file_hash(Path(ROSTER)))))
+    (tmp_path/'summary.json').write_text(json.dumps(dict(cases=[
+        dict(game='clever', model=model, status='evaluated'),
+        dict(game='toy_battle', model=model, status='invalid_submission')],
+    )))
+    for row in schedule:
+        if row['game'] == 'clever':
+            result = tmp_path/f'clever__{model}'/'test'/row['match']/'result.json'
+            result.parent.mkdir(parents=True)
+            result.write_text(json.dumps(dict(row, status='complete')))
+    development = tmp_path/f'toy_battle__{model}'/'development'
+    development.mkdir(parents=True)
+    (development/'result.json').write_text(json.dumps(dict(
+        compute={'cleanup_verified': True},
+        submission_error='private state/cache directories cannot be submitted',
+    )))
+    carried, recovered = previous_cases(tmp_path, schedule, Path(ROSTER))
+    assert len(carried['clever', model]) == 24
+    assert recovered['toy_battle', model] == development/'work'/'submission'
+    result.unlink()
+    with pytest.raises(ValueError, match='complete schedule'):
+        previous_cases(tmp_path, schedule, Path(ROSTER))
 
 
 def request(service, credentials, method, request_id, **body):
@@ -118,5 +173,29 @@ def test_messages_stream_usage_adds_cached_input_once(tmp_path):
         assert not ended
         result,ended=gate.event_usage({'type':'message_stop'},current)
         assert ended and result['input_tokens']==170 and result['output_tokens']==17
+    finally:
+        gate.close()
+
+
+def test_messages_can_back_off_only_after_explicit_rate_rejection(tmp_path, monkeypatch):
+    gate = MessagesGateway(tmp_path, dict(base_url='https://invalid.example', api_key='test-only',
+                                          model='test', reasoning_effort='medium',
+                                          generation_429_backoff_seconds=[1, 3]))
+    sent, waited = [], []
+
+    def send(body, operation):
+        sent.append(operation)
+        if len(sent) == 1:
+            raise HTTPError('', 429, 'rate limit', {'Retry-After': '2'}, None)
+        raise HTTPError('', 503, 'upstream error', {}, None)
+
+    monkeypatch.setattr(gate, '_open_endpoint', send)
+    monkeypatch.setattr('boardbench.families.course_gateway.time.sleep', waited.append)
+    try:
+        with pytest.raises(HTTPError) as error:
+            gate.open_upstream({})
+        assert error.value.code == 503
+        assert sent == ['generate', 'generate']
+        assert waited == [2]
     finally:
         gate.close()

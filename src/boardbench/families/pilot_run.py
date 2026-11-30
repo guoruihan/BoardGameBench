@@ -226,11 +226,12 @@ def tree_hash(root: Path) -> str:
 
 
 class Checkpoints:
-    def __init__(self, trusted_root: Path):
+    def __init__(self, trusted_root: Path, *, omit_python_cache=False):
         import threading
         self.lock = threading.RLock()
         self.root = Path(trusted_root)
         self.root.mkdir(parents=True, exist_ok=True)
+        self.omit_python_cache = omit_python_cache
 
     def checkpoint(self, submission: Path, installed_dependencies=None) -> str:
         with self.lock:
@@ -247,7 +248,7 @@ class Checkpoints:
         temporary = self.root / "pending"
         if temporary.exists():
             shutil.rmtree(temporary)
-        safe_snapshot(submission, temporary)
+        safe_snapshot(submission, temporary, omit_python_cache=self.omit_python_cache)
         if entrypoint is not None:
             entry = _safe_file(temporary, entrypoint)
             if entry.suffix != '.py' and not os.access(entry, os.X_OK):
