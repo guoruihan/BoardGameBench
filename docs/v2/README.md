@@ -2,6 +2,8 @@
 
 V2.0.0 发布了以下 16 个白盒基线。后续以它们作为强档，为全部 16 个任务标定了[强、中、低三档对手](White_Box_Difficulty_Tiers_zh.md)。按[当前评测任务定义](Agent_Designed_Strategic_Interface_zh.md)，白盒由评测方充当黑盒对手，Agent 自行开发工具。保留 [`v1-final`](../V1_Closeout_zh.md) 和 [V1.7.4 联合对手池](../v174/Joint_Policy_Pool_zh.md)，供评测方标定历史 RL、搜索和启发式对手。V1.7.4 冻结池的清单 SHA256 为 `bff20b640b62f083d1902a03a29b4dbb2df3486d0b463c49f9d619aa5d5a5141`。
 
+另有[课程版原版游戏 Agent 评测实现交接](Course_Base_Game_Agent_Evaluation_zh.md)：沿用相同基础描述和观察，只排除后续可能的环境变体；统一适应期，并比较同一冻结提交的 `K=0/1/2/4` 局内调用上限。评测流程目前是待实现协议。
+
 ## 当前白盒难度档
 
 [16 个任务的 V3 对手清单](../../configs/v2/white_box_difficulty_v3.json)采用最新一批强档，按每款游戏的直接对局重新选择中、低档。评测器使用 `strong`、`middle`、`weak` 三个档位键。[逐游戏分档与换座结果](pilot/White_Box_Retier_zh.md) · [十款强档专项结果](pilot/White_Box_Gap_Followup_zh.md)
