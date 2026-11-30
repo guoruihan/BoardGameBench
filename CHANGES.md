@@ -1,5 +1,10 @@
 # Engineering changes
 
+## 2026-11-30 — isolated course Agent runner
+
+- Add the four-game course runner, public task packs, V3 referee mode, immutable submissions, and isolated native Codex and Claude Code development.
+- Meter Anthropic Messages and OpenAI Responses with durable consultation IDs, and report per-game completion, win points and usage from independent seat-balanced matches.
+
 ## 2026-11-30 — course-track base-game implementation handoff
 
 - Add a standalone implementation protocol for a course Agent evaluation track over the unchanged base games: common descriptions and observations, uniform adaptation, frozen V3 opponents, and same-submission 0/1/2/4 call caps. Exclude future environment variants and link the handoff from the V2 overview. This documentation does not claim the evaluator or an Agent study has run.

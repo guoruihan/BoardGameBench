@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-30 — four-model original-game course batch protocol
+
+- Set the first cohort to Harmonies, Dominion, Toy Battle and Clever, with one stronger and one economical model per native Agent tool. Each 45-minute development task allows four V3 strong practice games. The frozen submission faces all three difficulty tiers at four consultation caps, with eight independent openings per cell and balanced seats.
+
 ## 2026-11-30 — base-game course Agent capability protocol
 
 - Specify a course track over the unchanged original games and original seat-visible observations, without future environment variants. Give all Agents the same bounded orientation and development access, then compare one frozen submission with 0/1/2/4 in-game model-call limits on paired hidden games. Implementation and capability results are pending.

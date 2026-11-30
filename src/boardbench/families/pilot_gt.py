@@ -1,4 +1,4 @@
-"""Trusted Harmonies pilot boundary. Never mount this module on agent workers.
+"""Trusted game boundary for the Harmonies pilot and course evaluation.
 
 The persisted ledger survives restart; live games deliberately fail closed as
 infrastructure_interrupted after restart. It is not a snapshot/branch API.
@@ -103,25 +103,60 @@ def initialize(root, pool, opponent='legacy', *, seed_key=None, mirror_source=No
         config.update(mirror_source=str(source), mirror_sha256=mirror_sha256,
                       mirror_cpu_core_seconds=120, mirror_wall_seconds=1200,
                       mirror_decision_timeout_seconds=180)
+    return _initialize_ledger(root, config)
+
+
+def _initialize_ledger(root, config):
     (root/'private.json').write_text(json.dumps(config)); (root/'private.json').chmod(0o600)
     with connect(root) as db:
         db.executescript('''CREATE TABLE runs(id TEXT PRIMARY KEY, token_hash TEXT UNIQUE, data TEXT);
         CREATE TABLE requests(run TEXT,id TEXT,body_hash TEXT,response TEXT,PRIMARY KEY(run,id));
         CREATE TABLE events(run TEXT, seq INTEGER, data TEXT, PRIMARY KEY(run,seq));''')
     (root/'ledger.sqlite').chmod(0o600)
-    return {k:v for k,v in config.items() if k not in ('pool','seed_key','mirror_source')}
+    return {k:v for k,v in config.items() if k not in ('pool','seed_key','mirror_source',
+                                                       'course_roster','harmonies_paths')}
 
 
-def create_run(root, phase='development', pair_index=0, seat=0, budget=None):
+def initialize_course(root, game, roster, *, harmonies_paths=None):
+    """Pin an original game and the evaluator-only V3 roster in a private ledger."""
+    from .evaluate import file_hash
+    from .white_box_harmonies_tiers import HarmoniesTierArtifacts
+    from .white_box_tiers import WhiteBoxDifficulty
+
+    roster = Path(roster).resolve(strict=True)
+    paths = [str(Path(path).resolve(strict=True)) for path in harmonies_paths] if harmonies_paths else None
+    if (game == 'harmonies') != bool(paths):
+        raise ValueError('Harmonies alone requires the pinned planner artifacts')
+    opponents = WhiteBoxDifficulty(roster, harmonies=HarmoniesTierArtifacts(*paths) if paths else None)
+    cls = game_class(game)
+    for tier in ('weak', 'middle', 'strong'):
+        opponents.make_policy(game, tier, 1, 0)
+    config = dict(game=game, config_id=cls.config_id, rules_version=cls.rules_version,
+                  course_roster=str(roster), roster_sha256=file_hash(roster), harmonies_paths=paths,
+                  opponent_kind='white_box_v3', environment_source_sha256=code_identity()['content_sha256'])
+    root = Path(root)
+    root.mkdir(mode=0o700, parents=True, exist_ok=False)
+    return _initialize_ledger(root, config)
+
+
+def create_run(root, phase='development', pair_index=0, seat=0, budget=None, *, course_tier=None):
     if phase not in DOMAINS or type(seat) is not int or seat not in (0,1) or type(pair_index) is not int or pair_index < 0:
         raise ValueError('Invalid trusted schedule')
     game_limit=(budget or {}).get('max_gt_games',10 if phase=='development' else 1)
     if type(game_limit) is not int or game_limit<1 or (phase!='development' and game_limit!=1):
         raise ValueError('Invalid trusted GT game limit')
+    course = 'course_roster' in json.loads((Path(root)/'private.json').read_text())
+    if course != (course_tier is not None):
+        raise ValueError('Course ledgers require a fixed opponent tier')
+    if course_tier is not None and (course_tier not in ('weak','middle','strong')
+                                    or (phase=='development' and (course_tier!='strong' or game_limit>4))):
+        raise ValueError('Invalid course opponent or development schedule')
     run_id=secrets.token_hex(12); token=secrets.token_urlsafe(32)
     data=dict(gt_game_limit=game_limit,phase=phase,pair_index=pair_index,seat=seat,budget=budget or {},generation=1,
               source='agent',games=0,status='ready',version=0,steps=0,errors=0,decision_errors=0,
               sources={},outcomes=[],closed=False,service_wall_seconds=0.,opponent_seconds=0.)
+    if course_tier is not None:
+        data.update(course_tier=course_tier, private_openings=[])
     with connect(root) as db:
         db.execute('INSERT INTO runs VALUES(?,?,?)',(run_id,digest(token),json.dumps(data)))
     return dict(run_id=run_id,token=token,generation=1)
@@ -131,7 +166,8 @@ class Rejected(Exception): pass
 
 
 class PilotService:
-    def __init__(self, root, *, opponent_cpu=None, mirror_sdk_dir=None, mirror_cpu_ids=None):
+    def __init__(self, root, *, opponent_cpu=None, mirror_sdk_dir=None, mirror_cpu_ids=None,
+                 on_course_end=None):
         self.root=Path(root); self.config=json.loads((self.root/'private.json').read_text())
         if opponent_cpu is not None and opponent_cpu not in os.sched_getaffinity(0):
             raise ValueError('Opponent CPU is outside worker affinity')
@@ -142,13 +178,26 @@ class PilotService:
         try: fcntl.flock(self.lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BaseException: self.lock.close(); raise
         self.mutex=threading.RLock(); self.live={}
-        import torch
-        torch.set_num_threads(1)
+        self.course = self.config['opponent_kind'] == 'white_box_v3'
+        self.on_course_end = on_course_end
         try:
-            self.manifest=verify_pool(self.config['pool'])
             if code_identity()['content_sha256'] != self.config['environment_source_sha256']:
                 raise ValueError('Environment source changed; use frozen release')
-            if self.manifest['manifest_sha256'] != self.config['pool_sha256']: raise ValueError('Pool changed')
+            if self.course:
+                from .evaluate import file_hash
+                from .white_box_harmonies_tiers import HarmoniesTierArtifacts
+                from .white_box_tiers import WhiteBoxDifficulty
+
+                path = Path(self.config['course_roster'])
+                if file_hash(path) != self.config['roster_sha256']:
+                    raise ValueError('Course opponent roster changed')
+                paths = self.config['harmonies_paths']
+                self.roster = WhiteBoxDifficulty(path, harmonies=HarmoniesTierArtifacts(*paths) if paths else None)
+            else:
+                import torch
+                torch.set_num_threads(1)
+                self.manifest=verify_pool(self.config['pool'])
+                if self.manifest['manifest_sha256'] != self.config['pool_sha256']: raise ValueError('Pool changed')
             with connect(root) as db:
                 for row in db.execute('SELECT * FROM runs').fetchall():
                     d=json.loads(row['data'])
@@ -177,7 +226,10 @@ class PilotService:
         db.execute('INSERT INTO events VALUES(?,?,?)',(rid,seq,json.dumps(event)))
 
     def _public(self,d):
-        return {k:d[k] for k in ('phase','generation','games','status','version','steps','errors','sources','budget','closed','outcomes')}
+        result = {k:d[k] for k in ('phase','generation','games','status','version','steps','errors','sources','budget','closed','outcomes')}
+        if self.course and d['phase']=='formal':
+            result['outcomes'] = [{'status': row['status']} for row in d['outcomes']]
+        return result
 
     def report(self,run_id):
         with self.mutex,connect(self.root) as db:
@@ -204,6 +256,10 @@ class PilotService:
 
     def _end(self,db,rid,d,status):
         mirror_report=None
+        if self.course and rid in self.live:
+            events = set(getattr(self.live[rid]['bot'], 'events', ())) - {'plan'}
+            if events and status == 'complete':
+                status = 'opponent_degraded'
         if rid in self.live and self.config.get('opponent_kind') == 'fixed_program':
             ep=self.live[rid]; bot=ep['bot']
             try:
@@ -232,7 +288,7 @@ class PilotService:
             winners=outcome['winners']
             result.update(own_score=outcome['scores'][seat],opponent_score=outcome['scores'][1-seat],
                           win_points=.5 if len(winners)!=1 else float(seat in winners))
-            if hasattr(self.live[rid]['env'], 'score_breakdown'):
+            if not self.course and hasattr(self.live[rid]['env'], 'score_breakdown'):
                 result['score_breakdown']=self.live[rid]['env'].score_breakdown()
         if rid in self.live and self.config.get('opponent_kind') == 'terminal_search':
             ep=self.live[rid]; bot=ep['bot']
@@ -241,9 +297,11 @@ class PilotService:
                 simulation_steps=bot.total_steps, fallbacks=bot.fallbacks)
         if mirror_report is not None:
             result['opponent_program']=mirror_report
-        if status in ('cpu_exhausted','wall_exhausted','agent_failure','memory_exhausted'):
+        if not self.course and status in ('cpu_exhausted','wall_exhausted','agent_failure','memory_exhausted'):
             result['win_points']=0.
         d['status']=status; d['outcomes'].append(result); self.live.pop(rid,None)
+        if self.course and self.on_course_end:
+            self.on_course_end(rid)
         self._save(db,rid,d)
 
     def stop(self,run_id,reason='wall_exhausted'):
@@ -262,6 +320,8 @@ class PilotService:
         return observation
 
     def _new_opponent(self, rid, d, seed, seat):
+        if self.course:
+            return self.roster.make_policy(self.config['game'], d['course_tier'], 1-seat, seed)
         if self.config.get('opponent_kind') != 'fixed_program':
             return load_opponent(self.config['pool'],'harmonies',self.config['opponent'],
                                  1-seat,seed,self.manifest)
@@ -281,8 +341,18 @@ class PilotService:
         ep=self.live[rid]; env=ep['env']; player=env.current_player
         env.step(action); d['version']+=1; d['steps']+=1
         d['sources'][source]=d['sources'].get(source,0)+1
+        observation = self._observation(env,ep['seat'])
+        if self.course:
+            # The original observe endpoint supplies complete public history.
+            # Avoid quadratic copies and never log an opponent's private action to the SDK.
+            observation.pop('history', None)
+            observation.pop('public_history', None)
+            if player != ep['seat']:
+                action = None
+            if d['phase'] == 'formal' and observation.get('terminated'):
+                observation = None
         self._event(db,rid,dict(game=d['games'],version=d['version'],player=player,source=source,
-                               action=action,observation=self._observation(env,ep['seat'])))
+                               action=action,observation=observation))
         self._save(db,rid,d)
 
     def _advance(self,db,rid,d):
@@ -298,8 +368,9 @@ class PilotService:
                 search=self.config.get('opponent_kind') == 'terminal_search'
                 mirror=self.config.get('opponent_kind') == 'fixed_program'
                 affinity=os.sched_getaffinity(0)
-                if search and self.opponent_cpu is not None:os.sched_setaffinity(0,{self.opponent_cpu})
-                start=time.monotonic(); cpu_start=ep['bot'].cpu_seconds if mirror else time.thread_time()
+                if (search or self.course) and self.opponent_cpu is not None:os.sched_setaffinity(0,{self.opponent_cpu})
+                external_cpu = mirror or (self.course and hasattr(ep['bot'], 'cpu_seconds'))
+                start=time.monotonic(); cpu_start=ep['bot'].cpu_seconds if external_cpu else time.thread_time()
                 try:
                     if mirror:
                         from .pilot_mirror import make_public_outer
@@ -312,13 +383,15 @@ class PilotService:
                         if type(index) is not int or not 0<=index<len(legal):
                             raise ValueError('Mirror returned an invalid action index')
                         action=legal[index]
+                    elif self.course:
+                        action=ep['bot'](env)
                     else:
                         action=(ep['bot'].decide(env) if search else
                                 ep['bot'].decide(env.observe(env.current_player),json.loads(json.dumps(legal))))
                 finally:
-                    cpu_elapsed=(max(0.,ep['bot'].cpu_seconds-cpu_start) if mirror else
+                    cpu_elapsed=(max(0.,ep['bot'].cpu_seconds-cpu_start) if external_cpu else
                                  time.thread_time()-cpu_start)
-                    if search and self.opponent_cpu is not None:os.sched_setaffinity(0,affinity)
+                    if (search or self.course) and self.opponent_cpu is not None:os.sched_setaffinity(0,affinity)
                 d['opponent_seconds']+=time.monotonic()-start; source='opponent'
                 d['opponent_cpu_seconds']=d.get('opponent_cpu_seconds',0.)+cpu_elapsed
                 ep['opponent_cpu_seconds']=ep.get('opponent_cpu_seconds',0.)+cpu_elapsed
@@ -327,12 +400,14 @@ class PilotService:
                 if mirror and ep['bot'].cpu_seconds > self.config['mirror_cpu_core_seconds']:
                     self._end(db,rid,d,'opponent_budget_exceeded'); break
             elif len(legal)==1: action=legal[0]; source='forced'
-            elif d['errors']>=30: action=ep['rng'].choice(legal); source='default_random'
+            elif not self.course and d['errors']>=30: action=ep['rng'].choice(legal); source='default_random'
             else: break
             self._step(db,rid,d,action,source)
 
     def fallback(self,run_id,reason='no_controller',finish=False):
         """Trusted runner only; every call revokes the previous controller lease."""
+        if self.course:
+            raise ValueError('Course runs require an autonomous submission')
         with self.mutex,connect(self.root) as db:
             row=db.execute('SELECT * FROM runs WHERE id=?',(run_id,)).fetchone()
             if not row: raise ValueError('Unknown run')
@@ -369,12 +444,17 @@ class PilotService:
                     if set(body)-{'method','generation'}: raise Rejected('fixed_schedule')
                     if rid in self.live: raise Rejected('active_game_limit')
                     if d['games'] >= d.get('gt_game_limit',10 if d['phase']=='development' else 1): raise Rejected('game_limit')
-                    index=d['games'] if d['phase']=='development' else d['pair_index']
                     seat=d['games']%2 if d['phase']=='development' else d['seat']
-                    seed=private_seed(self.config['seed_key'],d['phase'],index)
+                    if self.course:
+                        seed=(DOMAINS.index(d['phase']) << 62) | secrets.randbits(62)
+                        d['private_openings'].append(dict(seed=seed, seat=seat))
+                    else:
+                        index=d['games'] if d['phase']=='development' else d['pair_index']
+                        seed=private_seed(self.config['seed_key'],d['phase'],index)
                     d.update(games=d['games']+1,status='active',steps=0,errors=0,decision_errors=0,sources={})
                     self._save(db,rid,d)
-                    env=game_class('harmonies')(); env.reset(seed,first_player=0)
+                    env=game_class(self.config['game'] if self.course else 'harmonies')()
+                    env.reset(seed,first_player=0)
                     self.live[rid]=dict(env=env,seat=seat,rng=random.Random(seed^731),
                                        bot=self._new_opponent(rid,d,seed,seat))
                     self._advance(db,rid,d); result=self._public(d)
@@ -384,6 +464,13 @@ class PilotService:
                     rows=db.execute('SELECT data FROM events WHERE run=? ORDER BY seq LIMIT ? OFFSET ?',(rid,limit,offset)).fetchall()
                     total=db.execute('SELECT count(*) FROM events WHERE run=?',(rid,)).fetchone()[0]
                     result=dict(items=[json.loads(r[0]) for r in rows],offset=offset,total=total)
+                elif self.course and method=='note_fallback':
+                    reason=body.get('reason')
+                    if d['status']!='active' or not isinstance(reason,str) or not 1<=len(reason)<=128:
+                        raise Rejected('invalid_fallback')
+                    d['sources']['fallback']=d['sources'].get('fallback',0)+1
+                    self._event(db,rid,dict(game=d['games'],version=d['version'],source='fallback',reason=reason))
+                    result=self._public(d)
                 elif method in ('observe','legal_actions','act','abort'):
                     if rid not in self.live: raise Rejected('game_not_active')
                     ep=self.live[rid]; env=ep['env']

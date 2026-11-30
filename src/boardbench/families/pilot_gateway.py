@@ -126,6 +126,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Gateway:
+    wire = 'responses'
+
     def __init__(self,root,upstream_config):
         self.root=Path(root); self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.config=dict(upstream_config)
@@ -142,6 +144,8 @@ class Gateway:
               id TEXT PRIMARY KEY, token_hash TEXT UNIQUE, data TEXT);
               CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, account TEXT,
               state TEXT, input_reserved INTEGER, output_reserved INTEGER, data TEXT);
+              CREATE TABLE IF NOT EXISTS consultations(account TEXT, key TEXT, fingerprint TEXT,
+              status INTEGER, response TEXT, PRIMARY KEY(account,key));
               CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT);''')
             identity=_hash(_json({k:self.config[k] for k in ('base_url','model','reasoning_effort')}))
             saved=db.execute("SELECT value FROM metadata WHERE key='upstream_identity'").fetchone()
@@ -314,6 +318,69 @@ class Gateway:
                     reserved_input_tokens=math.ceil(estimate*1.25)+256,
                     litellm_count_source=source,counting=COUNTING,strict_input_tokens=False)
 
+    @staticmethod
+    def response_usage(payload):
+        return payload.get('usage')
+
+    def event_usage(self, event, current):
+        terminal = event.get('type') in ('response.completed', 'response.incomplete')
+        return (self.response_usage(event.get('response', {})) if terminal else current), terminal
+
+    def consultation_body(self, prompt, max_output_tokens):
+        return dict(input=prompt, max_output_tokens=max_output_tokens, stream=False)
+
+    @staticmethod
+    def consultation_text(result):
+        return result.get('output_text') or '\n'.join(
+            part['text'] for item in result.get('output', []) for part in item.get('content', [])
+            if part.get('type') == 'output_text' and isinstance(part.get('text'), str))
+
+    def consultation_result(self, token, key, prompt, limit):
+        """Reserve one logical consultation, with durable idempotency across retries."""
+        if (not isinstance(key, str) or not 1 <= len(key) <= 128
+                or not isinstance(prompt, str) or not prompt or type(limit) is not int or limit < 1):
+            raise GatewayError('invalid_consultation')
+        fingerprint = _hash(_json([prompt, limit]))
+        with self.mutex,_db(self.root) as db:
+            account,_ = self._authenticate(db,token)
+            old = db.execute('SELECT * FROM consultations WHERE account=? AND key=?',(account,key)).fetchone()
+            if old:
+                if old['fingerprint'] != fingerprint: raise GatewayError('consultation_id_conflict',409)
+                if old['status'] is None: raise GatewayError('consultation_pending',409)
+                return old['status'],json.loads(old['response'])
+            db.execute('INSERT INTO consultations VALUES(?,?,?,NULL,NULL)',(account,key,fingerprint))
+        request_id = None
+        usage = None
+        error = None
+        try:
+            request_id,body = self.reserve(token,self.consultation_body(prompt,limit))
+            with self.open_upstream(body) as upstream:
+                result = json.loads(upstream.read(2*1024*1024))
+            if not isinstance(result,dict):
+                raise GatewayError('invalid_upstream_response',502)
+            usage = self.response_usage(result)
+            if result.get('status') == 'incomplete' or result.get('stop_reason') == 'max_tokens':
+                raise GatewayError('model_output_truncated',502)
+            answer = self.consultation_text(result)
+            if not isinstance(answer,str) or not answer:
+                raise GatewayError('model_returned_no_text',502)
+            status,value = 200,dict(text=answer)
+        except GatewayError as exc:
+            status,error = exc.status,exc.code
+        except urllib.error.HTTPError as exc:
+            status,error = 502,'upstream_http_'+str(exc.code)
+        except (OSError,ValueError,TypeError):
+            deadline = getattr(self.diagnostic_context,'deadline',None)
+            status,error = (504,'request_timeout') if deadline and deadline.expired else (502,'consultation_failure')
+        if error:
+            value = dict(error=error)
+        if request_id:
+            self.settle(request_id,usage,error)
+        with self.mutex,_db(self.root) as db:
+            db.execute('UPDATE consultations SET status=?,response=? WHERE account=? AND key=?',
+                       (status,_json(value),account,key))
+        return status,value
+
     def reserve(self,token,body):
         body=self._body(body)
         # Counting is network I/O outside the ledger lock. A preflight lease
@@ -417,13 +484,16 @@ class Gateway:
                 stream.seek(0);stream.truncate();stream.write(str(time.monotonic()));stream.flush()
             finally:fcntl.flock(stream,fcntl.LOCK_UN)
 
-    def _open_endpoint(self,body,operation):
+    def _transport(self,body,operation):
         base=self.config['base_url'].rstrip('/')
         endpoint=base+'/responses' if base.endswith('/v1') else base+'/v1/responses'
         if operation=='input_tokens': endpoint+='/input_tokens'
-        request=urllib.request.Request(endpoint,data=_json(body).encode(),headers={
-            'Authorization':'Bearer '+self.config['api_key'],'Content-Type':'application/json',
-            'Accept':'text/event-stream' if body.get('stream') and operation=='generate' else 'application/json'})
+        return endpoint,body,{'Authorization':'Bearer '+self.config['api_key'],'Content-Type':'application/json',
+            'Accept':'text/event-stream' if body.get('stream') and operation=='generate' else 'application/json'}
+
+    def _open_endpoint(self,body,operation):
+        endpoint,payload,headers=self._transport(body,operation)
+        request=urllib.request.Request(endpoint,data=_json(payload).encode(),headers=headers)
         # No redirects, credential forwarding or alternate endpoints.
         # One HTTP attempt here; only count_upstream may retry pure preflight.
         trace_id=getattr(self.diagnostic_context,'trace_id',None)
@@ -453,7 +523,10 @@ class Gateway:
     def open_upstream(self,body): return self._open_endpoint(body,'generate')
 
 
-def make_server(gateway,host='127.0.0.1',port=0,unix_socket=None,request_timeout_seconds=120):
+def make_server(gateway,host='127.0.0.1',port=0,unix_socket=None,request_timeout_seconds=120,
+                *, consultations=False, consultation_only=False):
+    generation_path = '/v1/' + gateway.wire
+    count_path = generation_path + ('/count_tokens' if gateway.wire == 'messages' else '/input_tokens')
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args): pass
         def send_json(self,status,value):
@@ -466,14 +539,24 @@ def make_server(gateway,host='127.0.0.1',port=0,unix_socket=None,request_timeout
             gateway.diagnostic_context.deadline=deadline
             deadline.track(self.connection)
             try:
-                if self.path not in ('/v1/responses','/v1/responses/input_tokens'): raise GatewayError('endpoint_forbidden',404)
+                path = self.path.split('?',1)[0]
+                ask = consultations and path == '/v1/course/ask'
+                if not ask and (consultation_only or path not in (generation_path,count_path)):
+                    raise GatewayError('endpoint_forbidden',404)
                 self.connection.settimeout(deadline.remaining())
                 size=int(self.headers.get('Content-Length','0'))
                 if not 0<size<=16*1024*1024: raise GatewayError('invalid_body_size')
                 body=json.loads(self.rfile.read(size))
                 deadline.remaining()
-                auth=self.headers.get('Authorization',''); token=auth[7:] if auth.startswith('Bearer ') else ''
-                if self.path.endswith('/input_tokens'):
+                auth=self.headers.get('Authorization','')
+                token=auth[7:] if auth.startswith('Bearer ') else self.headers.get('x-api-key','')
+                if ask:
+                    if not isinstance(body,dict) or set(body)!={'prompt','max_output_tokens'}:
+                        raise GatewayError('invalid_consultation')
+                    status,response=gateway.consultation_result(token,self.headers.get('Idempotency-Key'),
+                                                               body['prompt'],body['max_output_tokens'])
+                    self.send_json(status,response); return
+                if path==count_path:
                     self.send_json(200,gateway.count_input(token,body)); return
                 request_id,body=gateway.reserve(token,body)
                 deadline.remaining()
@@ -495,16 +578,17 @@ def make_server(gateway,host='127.0.0.1',port=0,unix_socket=None,request_timeout
                         except OSError:
                             disconnected()
                         event_lines=[]
+                        wire_usage=None
                         def emit_event(lines):
-                            nonlocal usage
+                            nonlocal usage, wire_usage
                             deadline.remaining()
                             data=b'\n'.join(line[5:].strip() for line in lines if line.startswith(b'data:'))
                             terminal=False
                             if data and data!=b'[DONE]':
                                 event=json.loads(data)
-                                terminal=event.get('type') in ('response.completed','response.incomplete')
+                                wire_usage,terminal=gateway.event_usage(event,wire_usage)
                                 if terminal:
-                                    usage=event.get('response',{}).get('usage')
+                                    usage=wire_usage
                                     # Release the durable in-flight reservation BEFORE
                                     # exposing completion. A native client can submit
                                     # its next generation as soon as it sees this event.
@@ -530,7 +614,7 @@ def make_server(gateway,host='127.0.0.1',port=0,unix_socket=None,request_timeout
                                     break
                         if event_lines: emit_event(event_lines)
                     else:
-                        result=json.loads(upstream.read()); deadline.remaining(); usage=result.get('usage')
+                        result=json.loads(upstream.read()); deadline.remaining(); usage=gateway.response_usage(result)
                         gateway.settle(request_id,usage)
                         self.send_json(200,result); headers_sent=True
             except GatewayError as exc:

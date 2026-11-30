@@ -134,7 +134,8 @@ def discover_codex_runtime(wrapper: Path = WRAPPER) -> list[RuntimeMount]:
             RuntimeMount(code_mode_host, str(launcher.with_name('codex-code-mode-host')))]
 
 
-def minimal_runtime(include_codex: bool = False, include_compiler: bool = False) -> list[RuntimeMount]:
+def minimal_runtime(include_codex: bool = False, include_compiler: bool = False,
+                    programs: tuple[RuntimeMount, ...] = ()) -> list[RuntimeMount]:
     """Curated system commands, system stdlib and their ELF dependencies only.
 
     No /usr, virtualenv, home, repository or site-packages directory wholesale.
@@ -169,6 +170,11 @@ def minimal_runtime(include_codex: bool = False, include_compiler: bool = False)
             mounts[mount.target] = mount
             if _magic(mount.source) == b'\x7fELF':
                 binaries.append(mount.source)
+    for mount in programs:
+        if not mount.source.is_file() or _magic(mount.source) != b'\x7fELF':
+            raise ValueError('Additional runtime programs must be ELF executables')
+        mounts[mount.target] = mount
+        binaries.append(mount.source)
     # glibc loads this on demand for pthread cancellation/unwinding. It is
     # absent from ldd output; Python bridge-thread and Codex teardown need it.
     unwind = Path('/lib/x86_64-linux-gnu/libgcc_s.so.1')
