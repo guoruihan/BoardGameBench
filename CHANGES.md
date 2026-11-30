@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-01 — Machi Koro landmark race policy
+
+- Add the evaluator-side `machi_race_v1` profile, a revised Machi Koro difficulty roster, and a regression for keeping a winning dice result. The 16-game original roster remains available for reproducing earlier evaluations.
+
 ## 2026-12-01 — frozen V2 white-box difficulty tiers
 
 - Add an evaluator-only roster and policy loader for 16 three-tier duel baselines. Add a swap-seat tournament runner with failure-aware reporting, and a verified Harmonies adapter and weak-tier rebuild from the frozen P0 artifacts.

@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-12-01 — Machi Koro white-box race upgrade
+
+- Estimate turns to finish by landmark order, funding and construction opportunities. On 160 newly paired seeds against each of five anchors, the new planner earned 253/320 against the original V2 white-box strong tier and 201/320 against frozen legacy PPO. All 1,600 games ended naturally.
+
 ## 2026-12-01 — calibrated three opponent tiers across 16 games
 
 - Preserve the original V2.0.0 strong anchors. Select weaker game-specific planners with development games and verify all three ordered matchups per game on seed-paired, seat-swapped confirmation panels. All 7,844 calibration games completed naturally. Recalibrate four initially inconclusive edges on fresh seeds and document their original outcomes.

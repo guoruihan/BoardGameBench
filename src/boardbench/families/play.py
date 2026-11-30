@@ -77,6 +77,9 @@ def make_policy(cls, spec, seed=0):
         elif profile == ('clever', 'clever_combinations_v1'):
             from .planning_clever_combinations import CleverCombinations
             policy = CleverCombinations(seed)
+        elif profile == ('machi_koro', 'machi_race_v1'):
+            from .planning_machi_koro_race import MachiKoroRacePolicy
+            policy = MachiKoroRacePolicy()
         else:
             raise ValueError('Unsupported specialized planner profile for this game')
     else:

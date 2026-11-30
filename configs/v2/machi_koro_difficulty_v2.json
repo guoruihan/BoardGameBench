@@ -1,0 +1,16 @@
+{
+  "format": "boardbench_white_box_difficulty_v1",
+  "strong_anchor": "machi_race_v1",
+  "pool_sha256": "bff20b640b62f083d1902a03a29b4dbb2df3486d0b463c49f9d619aa5d5a5141",
+  "games": {
+    "machi_koro": {
+      "config": "classic_2014_base_duo",
+      "rules_version": "1",
+      "tiers": {
+        "strong": "machi_race_v1",
+        "middle": "near",
+        "weak": "downshift"
+      }
+    }
+  }
+}

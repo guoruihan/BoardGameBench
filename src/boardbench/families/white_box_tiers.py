@@ -89,6 +89,9 @@ def make_calibration_policy(game, candidate, seat, seed, pool=None, manifest=Non
         policy = make_policy(cls, spec, policy_seed(seed, seat))
     elif candidate == 'strong' and game in _TRUSTED:
         return _TRUSTED[game](cls, seat, policy_seed(seed, seat)).decide
+    elif candidate == 'machi_race_v1':
+        policy = make_policy(cls, {'kind': 'specialized_planner', 'profile': candidate},
+                             policy_seed(seed, seat))
     elif candidate in ('strong', 'base'):
         return PublicPlanner(cls, seat, policy_seed(seed, seat)).decide
     elif candidate == 'light':

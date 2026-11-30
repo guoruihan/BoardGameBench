@@ -6,6 +6,7 @@ import pytest
 
 from boardbench.contracts import InvalidAction
 from boardbench.families.games.machi_koro import GAME_CLASS, CARDS
+from boardbench.families.play import make_policy
 
 
 def game():
@@ -73,6 +74,27 @@ def test_reroll_resolves_only_final_result_and_once():
     assert g.state['phase'] == 'construction'
     assert p['coins'] == 3
     assert {'type': 'reroll'} not in g.legal_actions()
+
+
+def test_machi_race_planner_keeps_a_roll_that_can_win_immediately():
+    g = game()
+    p = g.state['players'][0]
+    p['landmarks'].update(train_station=True, shopping_mall=True, radio_tower=True)
+    p['coins'] = 15
+    give(g, 0, 'bakery', 6)
+    give(g, 0, 'convenience_store', 5)
+    g.state.update(phase='reroll', dice=[1])
+    g.validate()
+    policy = make_policy(GAME_CLASS, {'kind': 'specialized_planner', 'profile': 'machi_race_v1'})
+    before = g.snapshot()
+    first = policy.decide(g.observe(0), g.legal_actions(0))
+    assert first == {'type': 'keep'}
+    assert g.snapshot() == before
+    g.step(first)
+    final = policy.decide(g.observe(0), g.legal_actions(0))
+    assert final == {'type': 'landmark', 'landmark': 'amusement_park'}
+    g.step(final)
+    assert g.outcome()['winners'] == [0]
 
 
 def test_purple_order_and_optional_nonpurple_swap():
