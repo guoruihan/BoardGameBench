@@ -9,6 +9,10 @@
 - Accept an exact list of game and model pairs so a makeup run can evaluate interrupted cases independently of the existing case results.
 - Allow opted-in count preflights to back off after transient upstream HTTP failures. Both model adapters can back off after an explicit HTTP 429 generation rejection under the original request deadline and reservation.
 
+## 2026-11-30 — two-game course Agent development review
+
+- Package the Harmonies and Dominion development prompt, nine-model timelines, frozen-tool results, failure cases and review questions in one handoff document.
+
 ## 2026-11-30 — sixteen-game course evaluation
 
 - Extend the original-game course runner to all 16 V3 games and nine native Agent models. Retain the four-game defaults for reproducing the first batch.
