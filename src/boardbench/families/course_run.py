@@ -497,15 +497,34 @@ def previous_cases(root, schedule, roster):
     return carried, recovered
 
 
+def selected_cases(games, models, source=None):
+    if source is None:
+        return tuple(dict.fromkeys((game, model) for game in games for model in models))
+    rows = json.loads(source.read_text())
+    if not isinstance(rows, list) or not rows:
+        raise ValueError('Case file must contain a nonempty list of game and model pairs')
+    pairs = []
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {'game', 'model'}
+                or row['game'] not in GAMES or not isinstance(row['model'], str) or row['model'] not in MODELS):
+            raise ValueError('Unknown game or model in case file')
+        pairs.append((row['game'], row['model']))
+    if len(set(pairs)) != len(pairs):
+        raise ValueError('Duplicate game and model pair in case file')
+    return tuple(pairs)
+
+
 def run(args):
     repo = args.repo.resolve()
     roster = repo/'configs/v2/white_box_difficulty_v3.json'
     harmonies = (args.harmonies_p0 or repo/'outputs/v2/p0_search_explore_20261129',
                  args.harmonies_weak or repo/'outputs/v2/tier_calibration_20261201/harmonies/immediate')
-    games = tuple(dict.fromkeys(args.games))
-    selected = tuple(dict.fromkeys(args.models))
-    schedule = matchup_plan(games, selected, repetitions=2 if args.acceptance else 8,
-                            tiers=('weak',) if args.acceptance else TIERS)
+    pairs = selected_cases(args.games, args.models, getattr(args, 'cases_file', None))
+    games = tuple(dict.fromkeys(game for game, _ in pairs))
+    selected = tuple(dict.fromkeys(model for _, model in pairs))
+    schedule = [row for game, model in pairs for row in matchup_plan(
+        (game,), (model,), repetitions=2 if args.acceptance else 8,
+        tiers=('weak',) if args.acceptance else TIERS)]
     entries = defaultdict(list)
     for row in schedule:
         entries[row['game'], row['model']].append(row)
@@ -535,7 +554,7 @@ def run(args):
     if any(MODELS[m]=='claude' for m in selected):
         runtime = RuntimeMount(args.claude_binary.resolve(strict=True), '/usr/bin/claude')
         runtimes['claude'] = minimal_runtime(include_compiler=True, programs=(runtime,))
-    combinations = len(games)*len(selected)
+    combinations = len(pairs)
     dev_workers, test_workers = min(args.dev_workers, combinations), min(args.test_workers, combinations)
     dev_slots, test_slots = cpu_slots(dev_workers, test_workers)
     context = multiprocessing.get_context('spawn')
@@ -611,8 +630,10 @@ def main():
     parser.add_argument('--harmonies-p0', type=Path)
     parser.add_argument('--harmonies-weak', type=Path)
     parser.add_argument('--claude-binary', type=Path, default=Path(shutil.which('claude') or 'claude'))
-    parser.add_argument('--games', nargs='+', choices=GAMES, default=PILOT_GAMES)
-    parser.add_argument('--models', nargs='+', choices=MODELS, default=tuple(PILOT_MODELS))
+    parser.add_argument('--games', nargs='+', choices=GAMES)
+    parser.add_argument('--models', nargs='+', choices=MODELS)
+    parser.add_argument('--cases-file', type=Path,
+                        help='JSON list of exact game and model pairs to schedule')
     parser.add_argument('--dev-workers', type=int, default=4)
     parser.add_argument('--test-workers', type=int, default=8)
     parser.add_argument('--acceptance', action='store_true')
@@ -621,6 +642,10 @@ def main():
         parser.error('Worker counts must be positive')
     if args.acceptance and args.continue_from:
         parser.error('A formal batch cannot be continued in acceptance mode')
+    if args.cases_file and (args.games or args.models):
+        parser.error('--cases-file selects the pairs instead of --games and --models')
+    args.games = args.games or PILOT_GAMES
+    args.models = args.models or tuple(PILOT_MODELS)
     run(args)
 
 

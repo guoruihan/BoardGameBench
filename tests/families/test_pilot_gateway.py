@@ -465,6 +465,34 @@ def test_count_dns_retry_keeps_one_reservation(gateway,monkeypatch):
     gateway.settle(key,dict(input_tokens=100,output_tokens=1))
 
 
+@pytest.mark.parametrize('code', [429, 403])
+def test_opt_in_count_http_backoff_does_not_reserve_a_retry(gateway,monkeypatch,code):
+    import urllib.error
+    gateway.config['retry_transient_count_http']=True
+    account=gateway.create_account('retry',LIMITS)
+    attempts,sleeps=[],[]
+    monkeypatch.setattr(gateway,'count_upstream',gw.Gateway.count_upstream.__get__(gateway))
+
+    def endpoint(body,operation):
+        attempts.append(operation)
+        if len(attempts)==1:
+            raise urllib.error.HTTPError('',code,'injected',{'Retry-After':'2'},None)
+        return Reply(b'{"input_tokens":100}', 'application/json')
+
+    monkeypatch.setattr(gateway,'_open_endpoint',endpoint)
+    monkeypatch.setattr(gw.time,'sleep',sleeps.append)
+    if code==403:
+        with pytest.raises(urllib.error.HTTPError):
+            gateway.reserve(account['token'],BODY)
+        assert attempts==['input_tokens'] and not sleeps
+        assert gateway.status('retry')['usage']['calls']==0
+    else:
+        key,_=gateway.reserve(account['token'],BODY)
+        assert attempts==['input_tokens']*2 and sleeps==[2]
+        assert gateway.status('retry')['pending_reservations']['calls']==1
+        gateway.settle(key,dict(input_tokens=100,output_tokens=1))
+
+
 def test_count_dns_exhaustion_never_reserves_generation(gateway,monkeypatch):
     import socket,urllib.error
     account=gateway.create_account('retry',LIMITS);attempts=[]

@@ -1,42 +1,12 @@
 """Anthropic Messages wire adapter for the metered pilot gateway."""
 
 import json
-import math
-import time
-from urllib.error import HTTPError
 
 from .pilot_gateway import Gateway, GatewayError, _json
 
 
 class MessagesGateway(Gateway):
     wire = 'messages'
-
-    def open_upstream(self, body):
-        delays = self.config.get('generation_429_backoff_seconds', ())
-        if (not isinstance(delays, (list, tuple)) or len(delays) > 4
-                or any(type(delay) not in (float, int) or not math.isfinite(delay)
-                       or not 0 < delay <= 60 for delay in delays)):
-            raise GatewayError('invalid_generation_backoff', 500)
-        for attempt in range(len(delays) + 1):
-            try:
-                return super().open_upstream(body)
-            except HTTPError as exc:
-                # Only an explicit HTTP rejection can be retried within this
-                # request's existing reservation. Never replay a broken stream.
-                if exc.code != 429 or attempt == len(delays):
-                    raise
-                delay = delays[attempt]
-                retry_after = exc.headers.get('Retry-After', '') if exc.headers else ''
-                if retry_after.isdecimal():
-                    delay = max(delay, int(retry_after))
-                deadline = getattr(self.diagnostic_context, 'deadline', None)
-                if delay > 60 or (deadline and delay >= deadline.remaining()):
-                    raise
-                trace = getattr(self.diagnostic_context, 'trace_id', None)
-                if trace:
-                    self._diagnostic(trace, f'generate_rate_limit_attempt_{attempt + 1}.json',
-                                     dict(status=429, retry_after_seconds=delay))
-                time.sleep(delay)
 
     def _body(self, body):
         if not isinstance(body, dict) or not isinstance(body.get('messages'), list):

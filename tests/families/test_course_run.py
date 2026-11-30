@@ -9,7 +9,7 @@ import pytest
 from boardbench.families import pilot_gt
 from boardbench.families.course_gateway import MessagesGateway
 from boardbench.families.course_run import (GAMES, MODELS, example_trace, freeze_submission,
-                                           matchup_plan, previous_cases, public_rules)
+                                           matchup_plan, previous_cases, public_rules, selected_cases)
 from boardbench.families.evaluate import file_hash
 from boardbench.families.pilot_gateway import Gateway, GatewayError
 
@@ -28,6 +28,16 @@ def test_full_plan_has_balanced_independent_jobs():
     expanded = matchup_plan(GAMES, MODELS)
     assert len(expanded) == 13_824
     assert sum(row['k'] for row in expanded) == 24_192
+
+
+def test_selected_cases_keeps_exact_pairs(tmp_path):
+    cases = tmp_path/'cases.json'
+    rows = [dict(game='jaipur',model='gpt-6-sol'), dict(game='targi',model='claude-opus-5')]
+    cases.write_text(json.dumps(rows))
+    assert selected_cases(GAMES, MODELS, cases) == (('jaipur','gpt-6-sol'), ('targi','claude-opus-5'))
+    cases.write_text(json.dumps([*rows, rows[0]]))
+    with pytest.raises(ValueError, match='Duplicate'):
+        selected_cases(GAMES, MODELS, cases)
 
 
 @pytest.mark.parametrize('game', GAMES)
@@ -190,7 +200,7 @@ def test_messages_can_back_off_only_after_explicit_rate_rejection(tmp_path, monk
         raise HTTPError('', 503, 'upstream error', {}, None)
 
     monkeypatch.setattr(gate, '_open_endpoint', send)
-    monkeypatch.setattr('boardbench.families.course_gateway.time.sleep', waited.append)
+    monkeypatch.setattr('boardbench.families.pilot_gateway.time.sleep', waited.append)
     try:
         with pytest.raises(HTTPError) as error:
             gate.open_upstream({})

@@ -288,14 +288,18 @@ class Gateway:
                 with self._open_endpoint(canonical,'input_tokens') as response:
                     payload=json.loads(response.read(1024*1024))
                 break
-            except urllib.error.HTTPError:
-                raise  # HTTP rejection, quota and authentication are not transient transport.
             except (OSError, urllib.error.URLError) as exc:
                 cause=exc.reason if isinstance(exc,urllib.error.URLError) else exc
-                code='upstream_dns_failure' if isinstance(cause,socket.gaierror) else 'input_count_transport_failure'
                 delay=delays[attempt-1] if attempt<=len(delays) else 0.
+                if isinstance(exc,urllib.error.HTTPError):
+                    if not self.config.get('retry_transient_count_http') or exc.code not in (429,502,503,504):
+                        raise
+                    code=f'input_count_http_{exc.code}'
+                    delay=self._retry_delay(exc,delay)
+                else:
+                    code='upstream_dns_failure' if isinstance(cause,socket.gaierror) else 'input_count_transport_failure'
                 remaining=deadline.remaining() if deadline else None
-                retry=attempt<=len(delays) and (remaining is None or remaining>delay)
+                retry=attempt<=len(delays) and delay<=300 and (remaining is None or remaining>delay)
                 if trace_id:
                     self._diagnostic(trace_id,f'input_tokens_attempt_{attempt}_error.json',dict(
                         kind=type(exc).__name__,cause=type(cause).__name__,code=code,
@@ -495,7 +499,7 @@ class Gateway:
         endpoint,payload,headers=self._transport(body,operation)
         request=urllib.request.Request(endpoint,data=_json(payload).encode(),headers=headers)
         # No redirects, credential forwarding or alternate endpoints.
-        # One HTTP attempt here; only count_upstream may retry pure preflight.
+        # This transport performs one HTTP attempt. Callers control backoff.
         trace_id=getattr(self.diagnostic_context,'trace_id',None)
         if trace_id is None: trace_id=self._begin_diagnostic(body)
         self._diagnostic(trace_id,operation+'_payload.json',body)
@@ -520,7 +524,34 @@ class Gateway:
                 kind=type(exc).__name__,detail=str(exc),time=time.time()))
             raise
 
-    def open_upstream(self,body): return self._open_endpoint(body,'generate')
+    @staticmethod
+    def _retry_delay(error, delay):
+        retry_after=error.headers.get('Retry-After','') if error.headers else ''
+        return max(delay,int(retry_after)) if retry_after.isdecimal() else delay
+
+    def open_upstream(self,body):
+        delays=self.config.get('generation_429_backoff_seconds',())
+        if (not isinstance(delays,(list,tuple)) or len(delays)>4
+                or any(type(delay) not in (float,int) or not math.isfinite(delay)
+                       or not 0<delay<=60 for delay in delays)):
+            raise GatewayError('invalid_generation_backoff',500)
+        for attempt in range(len(delays)+1):
+            try:
+                return self._open_endpoint(body,'generate')
+            except urllib.error.HTTPError as exc:
+                # A rejected HTTP request can be retried within one reservation.
+                # A broken stream or an ambiguous generation is never replayed.
+                if exc.code!=429 or attempt==len(delays):
+                    raise
+                delay=self._retry_delay(exc,delays[attempt])
+                deadline=getattr(self.diagnostic_context,'deadline',None)
+                if delay>60 or (deadline and delay>=deadline.remaining()):
+                    raise
+                trace=getattr(self.diagnostic_context,'trace_id',None)
+                if trace:
+                    self._diagnostic(trace,f'generate_rate_limit_attempt_{attempt+1}.json',
+                                     dict(status=429,retry_after_seconds=delay))
+                time.sleep(delay)
 
 
 def make_server(gateway,host='127.0.0.1',port=0,unix_socket=None,request_timeout_seconds=120,
