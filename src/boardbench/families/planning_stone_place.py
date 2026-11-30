@@ -37,7 +37,8 @@ def _build_estimate(stock, bid):
 
 
 class StoneRoundPlans:
-    def __init__(self, cls, seat, seed, *, width=9, horizon=4, seconds=.065, short=False):
+    def __init__(self, cls, seat, seed, *, width=9, horizon=4, seconds=.065, short=False, growth=False):
+        self.growth=growth
         self.width=width
         self.horizon=2 if short else horizon
         self.seconds=seconds
@@ -121,6 +122,11 @@ class StoneRoundPlans:
             tool_up=tool*(tools<12)
             amount+=(1.17*horizon+mult['toolmakers']+1.1)*tool_up
             amount+=(1.14*horizon+mult['farmers']+1.0)*agriculture*(1 if p['agriculture']<=p['population'] else .42)
+            if self.growth:
+                # Food capacity and worker growth return value across the remaining rounds.
+                amount += .90*horizon*agriculture*(p['agriculture']<p['population'])
+                surplus=max(0,p['food']+p['agriculture']-p['population'])
+                amount += (1.05 + .22*min(4,surplus))*horizon*population*(horizon>2)
             amount+=(.80*horizon+mult['shamans'])*population
             amount-=.72*horizon*population*(p['agriculture']<=p['population'])
             claims=[]

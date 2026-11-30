@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-29 — targeted white-box opponents for ten duel settings
+
+- Add the game-specific planners and growth or action-family profiles. Add a V2 opponent roster for the verified strong tiers and the previously calibrated middle and weak tiers. The roster also selects the Machi Koro race planner.
+
 ## 2026-12-01 — Machi Koro landmark race policy
 
 - Add the evaluator-side `machi_race_v1` profile, a revised Machi Koro difficulty roster, and a regression for keeping a winning dice result. The 16-game original roster remains available for reproducing earlier evaluations.

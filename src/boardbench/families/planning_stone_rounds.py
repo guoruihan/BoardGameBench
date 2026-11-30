@@ -5,10 +5,10 @@ from .planning_stone_place import StoneRoundPlans
 
 
 class StoneRoundDelivery:
-    def __init__(self, cls, seat, seed):
+    def __init__(self, cls, seat, seed, *, growth=False):
         if cls.game_id != 'stone_age':
             raise ValueError('StoneRoundDelivery requires a Stone Age engine')
-        self.rounds = StoneRoundPlans(cls, seat, seed)
+        self.rounds = StoneRoundPlans(cls, seat, seed, growth=growth)
         self.delivery = Delivery()
         self.last = None
 

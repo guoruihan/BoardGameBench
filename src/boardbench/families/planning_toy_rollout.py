@@ -231,6 +231,49 @@ def _toy_rank(obs, actions, seat, style='mixed'):
     return sorted(scored,key=lambda item:-item[1])
 
 
+def _family_roots(obs, legal, seat, ranked):
+    roots, seen = [], set()
+    for move, score in ranked:
+        key = move['type'], move.get('node')
+        if move['type'] == 'place':
+            key += (move['troop'] in (2, 3),)
+        if key not in seen:
+            roots.append((move, score))
+            seen.add(key)
+        if len(roots) == 5:
+            break
+    for style in ('medal', 'rush'):
+        candidate = _toy_rank(obs, legal, seat, style)[0]
+        if len(roots) < 7 and not any(move == candidate[0] for move, _ in roots):
+            roots.append(candidate)
+    draw = next((row for row in ranked if row[0]['type'] == 'draw'), None)
+    if draw and draw not in roots:
+        roots.append(draw)
+    return roots
+
+
+def _linked_win(env, legal, seat, deadline):
+    """Check deterministic effects that can end the game before a reply."""
+    forcing = [move for move in legal if move['type'] == 'place' and move['troop'] in (2, 3)]
+    if not forcing:
+        return None
+    world = sampled_world(env, seat, 0, verify=True)
+    actions = world.legal_actions(seat)
+    for move in forcing:
+        branch = clone(world)
+        step_legal(branch, actions, actions.index(move))
+        if not terminated(branch) and branch.current_player == seat:
+            remaining = branch.legal_actions(seat)
+            for final in _win_actions(branch._observe(seat), remaining, seat):
+                finished = clone(branch)
+                step_legal(finished, remaining, remaining.index(final))
+                if terminated(finished) and seat in finished.outcome()['winners']:
+                    return move
+        if time.process_time() >= deadline:
+            break
+    return None
+
+
 class ToyWholeGame(Metered):
     """Common sampled worlds with complete-game or eight-decision comparisons."""
 
@@ -238,17 +281,25 @@ class ToyWholeGame(Metered):
         best = _win_actions(obs,legal,self.seat)
         if best:
             return best[0]
+        families = self.variant == 'family8'
+        if families:
+            forcing = _linked_win(env, legal, self.seat, deadline)
+            if forcing is not None:
+                return forcing
         greedy = _toy_rank(obs,legal,self.seat)
         if self.variant == 'mask':
             return greedy[0][0]
-        roots = greedy[:4]
-        for mode in ('medal','rush'):
-            proposed = _toy_rank(obs,legal,self.seat,mode)[0]
-            if not any(a == proposed[0] for a,_ in roots):
-                roots.append(proposed)
-        draw = next((pair for pair in greedy if pair[0]['type']=='draw'),None)
-        if draw and draw not in roots:
-            roots.append(draw)
+        if families:
+            roots = _family_roots(obs, legal, self.seat, greedy)
+        else:
+            roots = greedy[:4]
+            for mode in ('medal','rush'):
+                proposed = _toy_rank(obs,legal,self.seat,mode)[0]
+                if not any(a == proposed[0] for a,_ in roots):
+                    roots.append(proposed)
+            draw = next((pair for pair in greedy if pair[0]['type']=='draw'),None)
+            if draw and draw not in roots:
+                roots.append(draw)
         sums = [0.]*len(roots)
         trials = 0
         for _ in range(18):
@@ -264,7 +315,7 @@ class ToyWholeGame(Metered):
                 while not terminated(branch):
                     if time.process_time() >= deadline or steps >= 120:
                         break
-                    if self.variant == 'mask8' and steps>=8:
+                    if self.variant in ('mask8', 'family8') and steps>=8:
                         break
                     actor = branch.current_player
                     moves = branch.legal_actions(actor)
@@ -278,11 +329,11 @@ class ToyWholeGame(Metered):
                 self.stats['simulated'] += steps
                 if terminated(branch):
                     value = (1.12 if self.seat in branch.outcome()['winners'] else -1.12)
-                elif self.variant == 'mask8':
+                elif self.variant in ('mask8', 'family8'):
                     value = math.tanh(_race_toy_value(branch._observe(self.seat),self.seat)/5.5)
                 else:
                     break
-                best_prior = max(rank for _,rank in roots)
+                best_prior = greedy[0][1] if families else max(rank for _,rank in roots)
                 values.append(value-.011*min(10.,max(0.,best_prior-prior)))
             if len(values)!=len(roots):
                 break
@@ -292,9 +343,9 @@ class ToyWholeGame(Metered):
         return roots[max(range(len(roots)),key=lambda i:sums[i])][0] if trials else greedy[0][0]
 
 
-def make_toy_battle_policy(cls, seat, seed, *, seconds=24.0, decision_seconds=0.14):
+def make_toy_battle_policy(cls, seat, seed, *, seconds=24.0, decision_seconds=0.14, families=False):
     """Construct the screened bitmask rollout, not a learned model."""
     if cls.game_id != 'toy_battle':
         raise ValueError('Toy Battle policy requires the corresponding fixed environment')
-    return ToyWholeGame(cls, seat, seed, 'mask8', seconds=seconds,
+    return ToyWholeGame(cls, seat, seed, 'family8' if families else 'mask8', seconds=seconds,
                         decision_seconds=decision_seconds)

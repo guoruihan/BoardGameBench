@@ -1,5 +1,9 @@
 # Research milestones
 
+## 2026-11-29 — ten targeted white-box upgrades
+
+- Verify ten selected profiles against the released white-box strong tiers, with eight also ahead of frozen legacy RL on the final paired panels. The final suite recorded 4,606 natural endings and two official Jaipur rule uncertainties across 4,608 scheduled games. Publish matched legacy changes for Dominion and Gizmos and separate fixed-candidate confirmation panels for the narrower strong-tier gains.
+
 ## 2026-12-01 — Machi Koro white-box race upgrade
 
 - Estimate turns to finish by landmark order, funding and construction opportunities. On 160 newly paired seeds against each of five anchors, the new planner earned 253/320 against the original V2 white-box strong tier and 201/320 against frozen legacy PPO. All 1,600 games ended naturally.

@@ -2,6 +2,10 @@
 
 V2.0.0 发布了以下 16 个白盒基线。后续以它们作为强档，为全部 16 个任务标定了[强、中、低三档对手](White_Box_Difficulty_Tiers_zh.md)。按[当前评测任务定义](Agent_Designed_Strategic_Interface_zh.md)，白盒由评测方充当黑盒对手，Agent 自行开发工具。保留 [`v1-final`](../V1_Closeout_zh.md) 和 [V1.7.4 联合对手池](../v174/Joint_Policy_Pool_zh.md)，供评测方标定历史 RL、搜索和启发式对手。V1.7.4 冻结池的清单 SHA256 为 `bff20b640b62f083d1902a03a29b4dbb2df3486d0b463c49f9d619aa5d5a5141`。
 
+## 当前白盒强档
+
+[新版 16 任务清单](../../configs/v2/white_box_difficulty_v2.json)包括 Machi Koro 地标竞速和十款经复验的专项升级。强档、中档、低档采用已标定的策略标识。[十款专项结果](pilot/White_Box_Gap_Followup_zh.md)
+
 ## V2.0.0 白盒基线
 
 Machi Koro 的后续版本使用[地标竞速白盒](pilot/Machi_Koro_Race_Planner_zh.md)作为新版强档，可用专用分档配置加载。下表保留原始发布实现。

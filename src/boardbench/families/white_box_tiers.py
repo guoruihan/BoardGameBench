@@ -89,9 +89,24 @@ def make_calibration_policy(game, candidate, seat, seed, pool=None, manifest=Non
         policy = make_policy(cls, spec, policy_seed(seed, seat))
     elif candidate == 'strong' and game in _TRUSTED:
         return _TRUSTED[game](cls, seat, policy_seed(seed, seat)).decide
-    elif candidate == 'machi_race_v1':
+    elif candidate in ('machi_race_v1', 'calico_sequence_v1', 'el_dorado_turn_v1',
+                       'jaipur_trade_v1', 'cascadia_reserve_v1', 'dominion_threshold_v1'):
         policy = make_policy(cls, {'kind': 'specialized_planner', 'profile': candidate},
                              policy_seed(seed, seat))
+    elif (game, candidate) == ('stone_age', 'stone_growth_v1'):
+        return StoneRoundDelivery(cls, seat, policy_seed(seed, seat), growth=True).decide
+    elif (game, candidate) == ('patchwork', 'patchwork_market_v1'):
+        from .planning_patchwork_market import PatchworkMarketPlanner
+        return PatchworkMarketPlanner(cls, seat, policy_seed(seed, seat)).decide
+    elif (game, candidate) == ('splendor', 'splendor_turns_v1'):
+        from .planning_splendor_turns import SplendorTurnPlanner
+        return SplendorTurnPlanner(cls, seat, policy_seed(seed, seat)).decide
+    elif (game, candidate) == ('gizmos', 'gizmos_turns_v1'):
+        from .planning_gizmos_turns import GizmosTurnPolicy
+        return GizmosTurnPolicy(seat, policy_seed(seed, seat)).decide
+    elif (game, candidate) == ('toy_battle', 'toy_battle_families_v1'):
+        return make_toy_battle_policy(cls, seat, policy_seed(seed, seat),
+                                      decision_seconds=.20, families=True).decide
     elif candidate in ('strong', 'base'):
         return PublicPlanner(cls, seat, policy_seed(seed, seat)).decide
     elif candidate == 'light':

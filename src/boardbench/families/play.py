@@ -80,6 +80,21 @@ def make_policy(cls, spec, seed=0):
         elif profile == ('machi_koro', 'machi_race_v1'):
             from .planning_machi_koro_race import MachiKoroRacePolicy
             policy = MachiKoroRacePolicy()
+        elif profile == ('calico', 'calico_sequence_v1'):
+            from .planning_calico_sequence import CalicoSequencePolicy
+            policy = CalicoSequencePolicy()
+        elif profile == ('el_dorado', 'el_dorado_turn_v1'):
+            from .planning_el_dorado_trek import ElDoradoTrek
+            policy = ElDoradoTrek()
+        elif profile == ('jaipur', 'jaipur_trade_v1'):
+            from .planning_jaipur_trade import JaipurTrade
+            policy = JaipurTrade()
+        elif profile == ('cascadia', 'cascadia_reserve_v1'):
+            from .planning_cascadia_reserve import CascadiaReservePolicy
+            policy = CascadiaReservePolicy()
+        elif profile == ('dominion', 'dominion_threshold_v1'):
+            from .planning_dominion_threshold import DominionThresholdPolicy
+            policy = DominionThresholdPolicy()
         else:
             raise ValueError('Unsupported specialized planner profile for this game')
     else:
