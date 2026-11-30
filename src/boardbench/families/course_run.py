@@ -55,6 +55,7 @@ SOURCE = Path(__file__).resolve().parents[3]
 DEV_SECONDS = 45 * 60
 DEV_CORES = 4
 DEV_INPUT_TOKENS = 262_144
+MODEL_REQUEST_TIMEOUT_SECONDS = 120
 TEST_CORES = 2
 TEST_SECONDS = 20 * 60
 TEST_CPU_SECONDS = 120
@@ -214,16 +215,19 @@ class ModelService:
         implementation = GatewayFor[MODELS[model]]
         self.gateway = implementation(root, config)
         stack.callback(self.gateway.close)
+        self.development_timeout = development_timeout(config)
         self.dev_socket = sockets/f'{model}-dev'
         self.test_socket = sockets/f'{model}-test'
         stack.enter_context(serving(pilot_gateway.make_server(
-            self.gateway, unix_socket=self.dev_socket, consultations=True)))
+            self.gateway, unix_socket=self.dev_socket, consultations=True,
+            request_timeout_seconds=self.development_timeout)))
         stack.enter_context(serving(pilot_gateway.make_server(
-            self.gateway, unix_socket=self.test_socket, consultations=True, consultation_only=True)))
+            self.gateway, unix_socket=self.test_socket, consultations=True, consultation_only=True,
+            request_timeout_seconds=MODEL_REQUEST_TIMEOUT_SECONDS)))
 
     def close_account(self, account_id):
         self.gateway.close_model(account_id)
-        end = time.monotonic()+125
+        end = time.monotonic() + max(self.development_timeout, MODEL_REQUEST_TIMEOUT_SECONDS) + 5
         while True:
             status = self.gateway.status(account_id)
             if not status['pending_reservations']['calls'] and not status['preflighting']:
@@ -234,6 +238,13 @@ class ModelService:
 
 
 GatewayFor = {'codex': pilot_gateway.Gateway, 'claude': MessagesGateway}
+
+
+def development_timeout(config):
+    seconds = config.get('development_request_timeout_seconds', MODEL_REQUEST_TIMEOUT_SECONDS)
+    if type(seconds) is not int or not 0 < seconds <= DEV_SECONDS:
+        raise ValueError('Development request timeout must fit the development budget')
+    return seconds
 
 
 def cli_command(tool, model, work):
@@ -534,7 +545,9 @@ def run(args):
     path = args.root.resolve()
     path.mkdir(mode=0o700)
     _write_json(path/'plan.json', dict(matches=schedule, acceptance=args.acceptance,
-               models={m: dict(tool=MODELS[m], effort='medium') for m in selected},
+               models={m: dict(tool=MODELS[m], effort='medium',
+                               development_request_timeout_seconds=development_timeout(routes[m]))
+                       for m in selected},
                opponent_roster_sha256=file_hash(roster), source=code_identity(),
                source_commit=args.source_commit,
                previous_batch=str(previous) if previous else None,

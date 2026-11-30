@@ -1,4 +1,5 @@
 from collections import Counter
+from contextlib import ExitStack, nullcontext
 import io
 import json
 from pathlib import Path
@@ -6,7 +7,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from boardbench.families import pilot_gt
+from boardbench.families import course_run, pilot_gt
 from boardbench.families.course_gateway import MessagesGateway
 from boardbench.families.course_run import (GAMES, MODELS, example_trace, freeze_submission,
                                            matchup_plan, previous_cases, public_rules, selected_cases)
@@ -38,6 +39,22 @@ def test_selected_cases_keeps_exact_pairs(tmp_path):
     cases.write_text(json.dumps([*rows, rows[0]]))
     with pytest.raises(ValueError, match='Duplicate'):
         selected_cases(GAMES, MODELS, cases)
+
+
+def test_longer_development_deadline_leaves_blind_consultation_unchanged(tmp_path, monkeypatch):
+    servers = []
+
+    def make_server(gateway, **options):
+        servers.append(options)
+
+    monkeypatch.setattr(course_run.pilot_gateway, 'make_server', make_server)
+    monkeypatch.setattr(course_run, 'serving', nullcontext)
+    with ExitStack() as stack:
+        course_run.ModelService(stack, 'claude-opus-5', dict(
+            base_url='https://invalid.example', api_key='test-only', model='claude-opus-5',
+            reasoning_effort='medium', development_request_timeout_seconds=240), tmp_path, tmp_path)
+    assert [server['request_timeout_seconds'] for server in servers] == [240, 120]
+    assert servers[1]['consultation_only'] is True
 
 
 @pytest.mark.parametrize('game', GAMES)

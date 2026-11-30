@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-01 — configurable course development request deadline
+
+- Allow a per-route development request deadline and record it in the run plan. Keep the blind-test consultation deadline at 120 seconds. Drain in-flight requests within the applicable deadline when the controller exits.
+
 ## 2026-12-01 — targeted course makeup runs
 
 - Accept an exact list of game and model pairs so a makeup run can evaluate interrupted cases independently of the existing case results.
