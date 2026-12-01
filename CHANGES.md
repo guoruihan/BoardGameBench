@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-01 — course Agent solution comparison
+
+- Compare the nine models by their frozen strategies, task-level outcomes and delivery failures. Include all 144 K=0 results and link the underlying case evidence.
+
 ## 2026-12-01 — configurable course development request deadline
 
 - Allow a per-route development request deadline and record it in the run plan. Keep the blind-test consultation deadline at 120 seconds. Drain in-flight requests within the applicable deadline when the controller exits.
