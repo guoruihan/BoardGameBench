@@ -2,6 +2,8 @@
 
 分析单位是一次开发会话里的一段决策过程。先定义可观察的能力，用 Agent 的发言、工具调用、工具回执和冻结代码核对行为，再接上练习和盲测结果。第一轮覆盖 Dominion 和 Harmonies 的九个模型，共 18 份最终开发记录。两个游戏沿用同一开发协议，分别要求处理牌组与终局、空间布局与多步摆放。 [开发提示与赛程](Course_Agent_Development_Review_Harmonies_Dominion_zh.md)
 
+五项能力在 144 份记录中的结果见 [全量分析](Course_Agent_Capability_Analysis_zh.md)。
+
 ## 五项能力及其行为证据
 
 | 能力 | 要从开发对话追问什么 | 可核对的行为证据 |

@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-01 — full course development capability analysis
+
+- Analyze the 144 development sessions across five capability dimensions and add a per-case dialogue evidence index with links to outcome data.
+
 ## 2026-12-01 — course Agent development capability rubric
 
 - Define five observable development capabilities and use the original Dominion and Harmonies conversations to code all nine models in each game.
