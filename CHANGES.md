@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-01 — course Agent capability scoring across all games
+
+- Code every model and game on five development capabilities, retain 720 evidence-backed judgments with missingness, and report per-model score coverage and descriptive associations with K=0 outcomes.
+
 ## 2026-12-01 — full course development capability analysis
 
 - Analyze the 144 development sessions across five capability dimensions and add a per-case dialogue evidence index with links to outcome data.
