@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-01 — course Agent development capability rubric
+
+- Define five observable development capabilities and use the original Dominion and Harmonies conversations to code all nine models in each game.
+
 ## 2026-12-01 — course Agent solution comparison
 
 - Compare the nine models by their frozen strategies, task-level outcomes and delivery failures. Include all 144 K=0 results and link the underlying case evidence.
