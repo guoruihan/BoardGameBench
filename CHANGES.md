@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-01 — course evaluation baseline documentation
+
+- Document V3 opponent construction, seat-swapped calibration, the 16-game roster, and the roles of K=0, direct play, and historical references.
+
 ## 2026-11-30 — course Agent development budget and major failures
 
 - Reconcile first and adopted development attempts across 144 combinations, summarize actual practice and gateway time, and document failures with verified execution or game consequences.
