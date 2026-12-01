@@ -9,6 +9,10 @@
 - Accept an exact list of game and model pairs so a makeup run can evaluate interrupted cases independently of the existing case results.
 - Allow opted-in count preflights to back off after transient upstream HTTP failures. Both model adapters can back off after an explicit HTTP 429 generation rejection under the original request deadline and reservation.
 
+## 2026-11-30 — course Agent research findings
+
+- Analyze the completed 144-case course cohort across six dimensions and document supporting statistics, counterexamples and evidence limits.
+
 ## 2026-11-30 — full course Agent failure review
 
 - Document the 144 game-model combinations with final and pending outcomes, executable failure witnesses, consultation diagnostics and frozen-code references.
