@@ -4,6 +4,8 @@
 
 逐个模型、游戏和维度的 720 项分数、证据及汇总见 [九模型十六游戏能力评分](Course_Agent_Capability_Scoring_zh.md)。
 
+开发时间与四局练习如何使用，以及需要重点解释的正式故障，见 [开发预算与重大问题报告](Course_Agent_Development_Budget_and_Failures_zh.md)。
+
 ## 数据与分析口径
 
 覆盖 144 个最终冻结提交所对应的开发会话。全量检索包含 1,397 条可见的 Agent 文本和 4,827 条配对的命令回执。用五类检索式定位对话，再到相邻的日志、练习结果和冻结代码核对代表案例。原始日志导航覆盖 144 份会话。全量数字来自结构化结果与可直接识别的行为，具体能力判断来自复核的证据链。检索命中仅用于导航，各维度的检索覆盖不可作为能力发生率。 [能力定义与试编码](Course_Agent_Capabilities_From_Development_zh.md) · [全量开发日志索引](Course_Agent_Dialogue_Evidence_Index_zh.md)

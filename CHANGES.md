@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-11-30 — course Agent development budget and major failures
+
+- Reconcile first and adopted development attempts across 144 combinations, summarize actual practice and gateway time, and document failures with verified execution or game consequences.
+
 ## 2026-12-01 — course Agent capability scoring across all games
 
 - Code every model and game on five development capabilities, retain 720 evidence-backed judgments with missingness, and report per-model score coverage and descriptive associations with K=0 outcomes.
