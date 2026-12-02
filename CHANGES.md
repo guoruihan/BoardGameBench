@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-02 — inference-time consultation evidence
+
+- Reconcile consultation coverage, token truncation, and action adoption in the course evaluation. Compare the formal panel to the separate paired Harmonies pilot.
+
 ## 2026-12-01 — course evaluation baseline documentation
 
 - Document V3 opponent construction, seat-swapped calibration, the 16-game roster, and the roles of K=0, direct play, and historical references.
