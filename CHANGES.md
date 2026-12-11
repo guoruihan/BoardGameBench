@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-11 — course final report
+
+- Add the English course final report covering the benchmark, the frozen 9-by-16 evaluation, development traces, and the online consultation audit.
+
 ## 2026-12-02 — inference-time consultation evidence
 
 - Reconcile consultation coverage, token truncation, and action adoption in the course evaluation. Compare the formal panel to the separate paired Harmonies pilot.
