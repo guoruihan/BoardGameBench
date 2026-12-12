@@ -3,6 +3,7 @@
 ## 2026-12-11 — course final report
 
 - Add the English course final report covering the benchmark, the frozen 9-by-16 evaluation, development traces, and the online consultation audit.
+- Provide a standard single-column LaTeX article source for the final report.
 
 ## 2026-12-02 — inference-time consultation evidence
 
