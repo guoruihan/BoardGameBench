@@ -1,4 +1,4 @@
-\documentclass[letterpaper]{article}
+\documentclass[11pt,letterpaper]{article}
 \usepackage[T1]{fontenc}
 \usepackage[margin=1in]{geometry}
 \usepackage[hidelinks]{hyperref}
@@ -37,6 +37,15 @@ strategies through game feedback. BoardGameBench studies how agents build and ve
 strategies for original board games and evaluates the same frozen program with and
 without access to optional in-game model advice.
 
+We studied three questions. First, how often can agents deliver programs that finish
+a hidden match and earn points against calibrated opponents? Second, what changes
+during development can be traced to a rule check, a comparison between versions, or
+a failure in practice? Third, how often does optional in-game advice reach the
+program and change its decisions? The match outcomes, development records, and
+referee traces provide different evidence for these questions. Together they let us
+describe a program that finishes reliably, a strategy that plays well, and an
+online intervention that changes a move without treating these as the same outcome.
+
 \section{Benchmark and evaluation}
 
 \textbf{Develop.} Each agent received the original rules, observation and action
@@ -68,6 +77,25 @@ lower bound above 50\%, and at least 95\% natural completion. Of 4,604 confirmat
 games, 4,603 finished naturally. These tiers establish an ordering within each
 game~\cite{ref3}.
 
+\textbf{Record and audit.} Each submission had 96 scheduled matches. We checked that
+the same frozen submission hash appeared across its four call caps. The referee
+logged the seat, opponent tier, terminal status, and decision trace. The gateway
+recorded model requests separately, allowing us to distinguish a request that
+returned text from a reply that was used by the program. We used the final recorded
+submission for each of the 144 assignments, including completed retries following
+development interruptions. This produces a complete evaluation panel for the
+adopted submissions while leaving the reliability of first attempts as a separate
+question~\cite{ref2,ref4,ref5}.
+
+\textbf{Interpret tier differences within a game.} The opponent calibration used the
+same start twice with seat assignments swapped. The start, rather than the
+individual match, was the unit of that comparison. Candidate opponent tiers were
+selected before confirmation on held-out starts. The calibration also required the
+higher tier to remain above half the available points if unfinished matches were
+scored as losses for that tier. A strong opponent therefore has demonstrated
+strength relative to its game's other tiers. The distance between tiers can still
+differ substantially across games~\cite{ref3}.
+
 \section{How well do the programs play independently?}
 
 At \(K\) = 0, the frozen submissions earned \textbf{1,194 of 3,456 possible win points
@@ -78,7 +106,7 @@ middle and \textbf{22.57\%} against strong opponents. Across all four caps,
 submissions completed all 24 games and earned zero points. Control of the game
 interface and competitive play therefore merit separate measurements~\cite{ref4}.
 
-\begin{table}[htbp]
+\begin{table}[!ht]
 \centering
 \small
 \caption{Zero-call outcomes. Each configuration played 384 scheduled matches across
@@ -107,9 +135,46 @@ agent outscored the other in at least one title. For example, GPT-6.2 Sol scored
 execution failures and variation across sampled starts. These results describe the
 submitted programs against this opponent roster~\cite{ref4}.
 
-\textbf{Game roster.} Calico, Cascadia, Century: A New World, Century: Spice Road,
-Clever, Dominion, El Dorado, Gizmos, Harmonies, Jaipur, Machi Koro, Patchwork,
-Splendor, Stone Age, Targi, and Toy Battle.
+\begin{table}[!ht]
+\centering
+\small
+\caption{Zero-call results by game. Each opponent tier contributes 72 scheduled
+matches and each title contributes 216. Point totals include all nine submissions
+per title.}
+\label{tab:games}
+\begin{tabular}{lrrrrr}
+\hline
+Game & Weak & Middle & Strong & Total points & Natural finishes \\
+\hline
+Calico & 31.5 & 25 & 15 & 71.5 & 192 \\
+Cascadia & 49 & 29 & 12 & 90 & 216 \\
+Century: A New World & 37 & 19 & 11 & 67 & 216 \\
+Century: Spice Road & 42 & 32 & 15 & 89 & 216 \\
+Clever & 35 & 27 & 20 & 82 & 216 \\
+Dominion & 60.5 & 48.5 & 37 & 146 & 216 \\
+El Dorado & 17 & 11 & 11 & 39 & 208 \\
+Gizmos & 30 & 20 & 14 & 64 & 216 \\
+Harmonies & 17.5 & 8 & 4 & 29.5 & 216 \\
+Jaipur & 35 & 28 & 18 & 81 & 216 \\
+Machi Koro & 44 & 42 & 28 & 114 & 216 \\
+Patchwork & 53 & 37 & 25 & 115 & 216 \\
+Splendor & 26.5 & 21 & 16 & 63.5 & 216 \\
+Stone Age & 14 & 8 & 5 & 27 & 205 \\
+Targi & 35.5 & 19 & 16 & 70.5 & 208 \\
+Toy Battle & 22 & 10 & 13 & 45 & 192 \\
+\hline
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:games} shows why both completion and opponent tier matter. All 216
+Dominion and Harmonies games finished at zero calls, yet the programs earned 146
+points in Dominion and 29.5 in Harmonies. The difference persisted against strong
+opponents, at 37 versus 4 points out of 72. In Stone Age, 205 games finished and the
+programs earned 27 points, so the low score also reflects completed losses. The tier
+ordering need not hold for every observed row: in Toy Battle the submissions earned
+13 points against the strong tier and 10 against the middle tier. The calibration
+compared fixed opponents directly, whereas these title-level scores reflect the
+submitted policies and their sampled starts~\cite{ref3,ref4}.
 
 \section{What did the agents build and verify?}
 
@@ -141,6 +206,22 @@ local simulation and self-play, with no referee practice games. The two programs
 earned 24/24 and 7/24 zero-call points, respectively. The strategies, feedback
 sources, and starts differed. Gateway interruptions also reduced effective development
 time in some assignments~\cite{ref4,ref5}.
+
+\textbf{Patchwork.} GPT-6.2 Sol lost all four practice matches and used them to
+check 172 state transitions. Its final practice trace showed that the program
+was placing many squares while falling behind in button income. It revised the
+evaluator after that match and checked a clean copy on six public positions. The
+frozen submission earned 23/24 points at zero calls, including 7/8 against the strong
+tier. Practice identified a concrete problem and the qualified submission performed
+well, but the development record has no matched comparison that isolates the last
+revision's contribution~\cite{ref5}.
+
+Across the 144 adopted attempts, the 365 practice starts yielded 355 natural
+finishes. The within-game rank correlation with final zero-call points was 0.226 for
+number of practice starts and 0.565 for cumulative practice win points. Strong early
+versions can themselves raise practice scores, and agents chose when to stop.
+These correlations describe how practice and hidden performance co-varied in the
+observed cohort~\cite{ref4}.
 
 \textbf{Deployment · validate the actual submission.} Three submissions accounted for
 all 233 execution errors: a Calico observation type mismatch (96 games), a missing
@@ -196,6 +277,13 @@ requests, 1,205 ended in output truncation. In 518 GPT-5.6 Sol requests, reasoni
 consumed all 32 allocated output tokens. Such truncation can prevent delivery even
 when the tool asks for only an action index~\cite{ref6}.
 
+An advice pipeline can fail between requesting help and executing a move. A request
+must reach the model, fit both its reasoning and its reply within the configured
+budget, and produce a response the program can use. Measuring only the total number
+of requests mixes these stages. We therefore checked selected cases by linking the
+request and reply to the public position in the referee log and comparing the next
+executed action with the tool's local first choice~\cite{ref6}.
+
 \textbf{Delivered advice can repeat or change a local choice.} In Gizmos and Toy
 Battle, all 148 successful GPT-5.6 Sol replies selected the action the program had
 already ranked first. Both prompts exposed local scores, so the audit cannot
@@ -217,6 +305,7 @@ shows that advice changed behavior and that higher call frequency did not produc
 monotonic gain in these starts. Three independent seeds are too few to establish a
 reliable gain or harm~\cite{ref7}.
 
+\clearpage
 \section{Limitations and conclusion}
 
 \textbf{What the benchmark measures.} The comparison includes the model, its native
@@ -226,6 +315,22 @@ usable time. The opponent tiers are calibrated within each title, so their score
 are specific to the roster. These matches give no comparison to a full, matched direct
 model-play baseline, so we cannot quantify a speedup or cost advantage over asking the
 model to play every turn.
+
+\textbf{How to isolate the value of advice.} Run the same frozen policy on shared
+hidden starts with swapped seats. Record the program's preferred move before
+showing it the model's reply. Replay the local and advised moves from the same
+referee state under a fixed continuation policy, preserving the original
+observation limits. A separate match-level comparison captures changes to later
+positions and request timing. With the request schedule fixed, a control with
+withheld or shuffled replies would help isolate the value of the advice itself.
+
+\textbf{How to test development repeatability.} Repeat development independently
+and evaluate each frozen program on the same hidden schedule. Retain interrupted
+sessions and failed freezes in the study record. This would separate variation
+between development attempts from match variance for a fixed program. The traces
+also suggest three acceptance checks: launch the frozen package from a clean
+directory, replay rare scoring branches, and test progress in positions with
+reversible actions.
 
 \textbf{What we learned.} Agents delivered programs that usually finished games
 independently, and the strongest submissions exploited different game mechanisms.
@@ -238,6 +343,7 @@ Repeating development independently would also help separate reproducible
 strategy-development behavior from the outcome of one session.
 
 \begin{thebibliography}{9}
+\raggedright
 
 \bibitem{ref1} K. Yang et al. \href{https://arxiv.org/abs/2610.12341}{\emph{Can AI
 Agents Learn Their Way to the Top? Evaluating Heuristic Learning in a Long-Running
