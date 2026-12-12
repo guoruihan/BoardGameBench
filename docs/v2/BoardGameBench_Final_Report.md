@@ -1,5 +1,7 @@
 # BoardGameBench
 
+> Earlier text draft. The illustrated six-page report is maintained in the [LaTeX source](BoardGameBench_Final_Report.tex), with its [figures](final_report_figures/).
+
 ## Evaluating LLM agents as strategy developers
 
 **Bangji Yang, Chumeng Liang, Evie Zhang, and Ruihan Guo**\

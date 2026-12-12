@@ -2,6 +2,8 @@
 
 ## 2026-12-11 — course final report
 
+- Revise the six-page paper around the original course poster, game-level outcome matrix, Cascadia evaluator test, and a recorded Century consultation. Add six external research references and link the underlying project audits.
+
 - Add the English course final report covering the benchmark, the frozen 9-by-16 evaluation, development traces, and the online consultation audit.
 - Provide a standard single-column LaTeX article source for the final report. Expand the report to six pages with title-level results, additional case evidence, and evaluation details.
 
