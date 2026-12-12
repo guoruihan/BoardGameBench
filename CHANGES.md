@@ -1,5 +1,9 @@
 # Engineering changes
 
+## 2026-12-12 — course final report structure
+
+- Reorganize the six-page report into an abstract, introduction, problem setting, experimental results, and conclusion. Add the paired Harmonies results table and account for all unfinished matches.
+
 ## 2026-12-11 — course final report
 
 - Revise the six-page paper around the original course poster, game-level outcome matrix, Cascadia evaluator test, and a recorded Century consultation. Add six external research references and link the underlying project audits.

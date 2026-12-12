@@ -13,173 +13,170 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-We gave nine language model agents the rules of 16 board games and up to four
-practice matches per game. Each agent wrote a program that we froze and tested
-against three levels of opposition. With model access switched off, the 144
-programs finished 3,381 of 3,456 matches and earned 34.55\% of the available
-win points. The programs ranged from a dice simulator that won all 24 of its
-matches to a player that could not import its own policy. We then let each
-program consult its authoring model up to one, two, or four times per match.
-Only 501 of 10,368 eligible matches received a reply. Move-by-move comparisons
-show where advice changed play and why an observed change in score can be
-difficult to attribute to it.
+We evaluated nine language models as developers of players for 16 board games.
+Each model had 45 minutes and up to four practice games per task. With model calls
+disabled, the resulting programs finished 3,381 of 3,456 matches and earned
+34.55\% of the available win points. For 28 of 36 model pairs, the ranking
+reversed across games. Aggregate point share was highest with calls disabled.
+Only 501 of 10,368 eligible matches received a reply. For one developer,
+all 148 replies across two games agreed with its programs' first choices.
 \end{abstract}
 
-\section{A program for the next game}
-Claude Opus 5.5 earned zero points in both \emph{Clever} and \emph{Toy Battle}
-when it had to play on its own. In Clever the program made legal choices and
-lost all 24 games. In Toy Battle it never played a move: the entry point
-imported a module that was missing from its submission. Understanding these
-two zeros requires knowing what the agent built, what it tested, and what
-actually ran.
+\section{Introduction}
+A board-game player can reuse a dice simulator or a search procedure on every
+turn. GameBench studies language models choosing moves~\cite{gamebench}.
+CATArena and AAArena study agents that revise executable players using
+tournament feedback~\cite{catarena,aaarena}. We give a developer limited
+practice, then evaluate the player it delivers. How well does its code play
+independently? When the player can consult its author, does the advice change
+its decisions?
 
-Our course poster proposed giving an agent time to build tools before play.
-A dice simulator can compare the consequences of a roll on every turn. A
-placement evaluator can score hundreds of candidate moves on a new board.
-GameBench tests models making moves at the board~\cite{gamebench}. CATArena and
-AAArena let agents revise executable players through tournament or match
-feedback~\cite{catarena,aaarena}. We follow the resulting program into a new match
-and ask how well it plays on its own. Once it has a working strategy, when is it
-worth asking the model for another decision?
+\section{Problem Setting}
+Each developer receives game rules, observation and action formats, a sample
+trajectory, four CPU cores and 16~GiB of memory. It has 45 minutes and up to
+four practice matches against a fixed strong opponent. It may also build local
+simulations. We then freeze its program. Like TAG~\cite{tag}, our games share
+an interface across different mechanics (Figure~\ref{fig:games}). The program
+sees only its seat's observations and legal actions. The referee advances the game.
 
 \begin{figure}[!ht]
 \centering
 \includegraphics[width=.97\linewidth]{game-mechanics.pdf}
-\caption{Three decision problems from our course poster. A placement can complete a
-pattern, a die can unlock a bonus action, and a worker can occupy a space the other
-player needs. Each rewards a different kind of lookahead.}
+\caption{Game mechanics from our poster. Tile placement rewards spatial patterns,
+bonus actions depend on move order, and workers compete for scarce spaces.}
+\label{fig:games}
 \end{figure}
 
 \newpage
-\section{From practice to hidden matches}
-We used 16 two-player games with their original rules and seat-specific
-observations. The player sees its legal actions, public scores and the information
-available to its seat. Dominion conceals the opponent's hand, for example, and
-Harmonies conceals the order of future draws. The referee alone can advance
-the official game. An agent that wants to simulate alternatives has to implement
-the transitions it needs. The common interface follows a useful precedent in
-TAG, which exposes different tabletop games to agents through a shared
-API~\cite{tag}.
+\noindent
+Each frozen program plays three opponents of increasing strength. Within each
+tier it plays eight matches, four per seat, at each consultation cap
+\(K\in\{0,1,2,4\}\). At \(K=0\) the program chooses every move locally. At
+higher caps it decides when to ask its authoring model for advice
+(Figure~\ref{fig:workflow}). The four caps use independently drawn starts.
+A win earns one point, a draw half a point, and a loss or unfinished match
+zero. Point share is total points divided by scheduled matches.
 
 \begin{figure}[!ht]
 \centering
 \includegraphics[width=.98\linewidth]{development.pdf}
-\caption{The development and deployment loops from our poster. On the left, the
-agent can inspect feedback and revise its code. On the right, a frozen program
-chooses actions for a new match. The dotted connection is the optional model call.}
+\caption{During development the agent can revise its player after a practice game.
+During evaluation the code is frozen. The dotted line shows the only optional
+model access during a match. Adapted from our course poster.}
+\label{fig:workflow}
 \end{figure}
 
-For each game, each agent received the rules, input and action schemas, a sample
-trajectory, four CPU cores and 16 GiB of memory. It had 45 minutes and could
-start up to four practice games against the strong opponent. It could spend the
-time on local self-play, unit tests or further code changes. We froze one submission
-per model and game. Retries after interruptions are included in the cohort
-of 144 deployed programs. Across their development sessions they started 365
-practice games, finished 355, and used all four slots in 52 assignments.
+\section{Experimental Results}
+\subsection{Opponent calibration and match completion}
+We calibrated the weak, middle and strong opponents separately for each title.
+For example, the two stronger Harmonies opponents use the same board evaluator
+with different search budgets. The weak opponent also drops terms for future
+terrain and animal scores. We tested all three pairings per game on held-out
+starts, exchanging seats at each start. In all 48 comparisons the higher tier
+earned at least 60\% of the points and the lower bound of its 95\% interval
+exceeded 50\%. Of the 4,604 calibration matches, 4,603 finished naturally.
 
-We built three opponents per title from game-specific heuristics and bounded
-search. In Harmonies the middle and strong opponents share a board evaluator
-but have different search budgets. The weak opponent also omits the estimates of
-future terrain and animal scores. We tested each pair of tiers on held-out starts,
-playing both seats per start. All 48 comparisons met the acceptance criteria,
-including a higher-tier point share of at least 60\%, a 95\% interval lower bound
-above 50\%, and at least 95\% natural completion. Of 4,604 calibration games,
-4,603 reached a natural ending.
+Nine models each delivered a program for all 16 games. Of the 144 initial
+development sessions, 73 produced a submission that could be frozen directly.
+Reruns supplied 66 more, and removing generated cache files recovered the
+remaining five. The sessions that supplied the final programs started 365
+practice matches and finished 355. Only 52 of the 144 used all four practice
+slots.
 
-The frozen program then played eight hidden matches per opponent tier, four per
-seat, at each model-call cap \(K\in\{0,1,2,4\}\). This gives 96 matches per
-submission and 13,824 overall. New starts were drawn for each cap. A win earns
-one point and a draw half a point. A loss or unfinished match earns zero.
-All rates below use scheduled matches as the denominator.
+Each frozen program had 96 scheduled matches. Of the 13,824 matches, 13,514
+finished naturally, and 130 programs finished all 96. Three implementation
+errors account for 233 unfinished matches. A Calico player misread its
+observation in 96 matches. A Toy Battle entry point imported a missing module
+in all 96. A Stone Age player failed on a scoring branch in 41. A further 73 matches reached the
+step limit, two hit the CPU limit, and two ended at an unresolved rule in the
+referee. All 310 contribute zero to the reported point totals.
 
 \newpage
-\section{Independent play}
-With \(K=0\), the programs earned 1,194 of 3,456 available points. Against
-weak, middle and strong opponents their point shares were 47.70\%, 33.38\%
-and 22.57\%. GPT-6.2 Sol led with 244.5/384 points, followed by GPT-6 Astra
-(227) and Claude Opus 5.5 (202). Twenty-five submissions finished every
-zero-call match and earned zero points.
+\subsection{Autonomous play across games}
+Without model calls, the programs earned 1,194 of 3,456 possible points
+(34.55\%). Their point shares against weak, middle and strong opponents were
+47.70\%, 33.38\% and 22.57\%, respectively. GPT-6.2 Sol earned 244.5 of 384
+points, followed by GPT-6 Astra (227) and Claude Opus 5.5 (202).
+Figure~\ref{fig:matrix} gives the individual results behind these totals.
 
 \begin{figure}[!ht]
 \centering
 \includegraphics[width=\linewidth]{zero_call_matrix.pdf}
-\caption{Independent play across all 144 submissions. Each cell gives win points
-out of 24, with eight matches at each difficulty. An asterisk marks a submission
-with at least one unfinished zero-call match. Columns are ordered by total points.
-All values were aggregated from the final match records.}
+\caption{Win points without model calls. Each cell summarizes 24 scheduled matches,
+eight at each opponent tier. An asterisk marks at least one unfinished match.
+Columns are ordered by total win points across the 16 games.}
 \label{fig:matrix}
 \end{figure}
 
-The aggregate ranking hides large differences within games. Astra earned 24/24
-on \emph{Century: Spice Road} with a beam search over production, trades, upgrades
-and rest. GPT-6.2 Sol earned 24/24 on \emph{Clever} with a simulator of future
-dice and bonus moves. Across the 36 pairs of models, 28 pairs traded places
-on at least two titles. Each cell summarizes matches played by one frozen submission. A second development
-session on the same game could produce a different player.
+GPT-6.2 Sol won all 24 Clever matches with a simulator for dice and bonus moves.
+GPT-6 Astra won all 24 matches in Century: Spice Road with a beam search over
+production, trades, upgrades and rest. The two developers' Harmonies programs scored 12 and 3
+points, respectively. Their Dominion programs scored 14.5 and 22. Across the 36 model pairs,
+28 showed a strict reversal. Each member of the pair outscored the other in at least one game.
 
-Some low scores were shared across the cohort. On Harmonies all 216 zero-call
-games finished, yet the nine players earned just 29.5 points between them,
-including four in 72 games against the strong opponent. Dominion also had
-216 natural finishes, with 146 points overall and 37 against the strong opponent.
-The tier labels establish the order of opponents within a game. Their difficulty
-relative to the submitted players varies considerably between titles.
-
-Across all four caps, 13,514 of 13,824 matches finished naturally. Three recurring
-faults account for 233 of the other 310: a Calico program misread an observation
-(96), the Toy Battle submission omitted its policy module (96), and a Stone Age
-player expected a field that was absent on one scoring branch (41).
+Twenty-five programs finished all 24 matches without earning a point. Claude
+Opus 5.5, for example, received zero in both Clever and Toy Battle. It lost
+24 completed games in Clever. In Toy Battle its missing module prevented it
+from making a single move. Even among games with perfect completion, opponent
+strength varied. The nine programs earned 29.5 points in 216 Harmonies matches
+and 146 in 216 Dominion matches. Against the strong opponents alone they earned
+4 and 37 points in 72 matches per game.
 
 \newpage
-\section{What the developers caught}
-In \emph{Clever}, GPT-6.2 Sol tested its implementation against referee replays.
-One check began with a white die showing three. Writing the three on the orange
-track triggered a blue bonus in both implementations. The referee then opened
-an extra-action window that the local simulator missed. After repairing the
-transition, the agent matched 72 legal-action sets and 198 public-state
-transitions, excluding fresh dice outcomes. Its program compared candidate moves
-using the same sampled future rolls and earned 24/24 points, at a median cost of
-2.29 CPU seconds per match. GPT-6 Sol's one-step simulator earned 20/24 in
-0.29 seconds. These timings and scores describe the two complete programs.
+\subsection{Development decisions and performance in play}
+In \emph{Clever}, GPT-6.2 Sol checked its dice simulator against referee replays.
+In one replay a white three on the orange track triggered a blue bonus. The
+referee then offered an extra action that the simulator missed. After correcting
+the transition, the agent matched 72 legal-action sets and 198 public-state
+transitions, excluding fresh dice outcomes. Its submitted player compared
+candidate moves under the same sampled future rolls. It earned 24/24 points
+at a median cost of 2.29 CPU seconds per match. GPT-6 Sol's one-step simulator
+earned 20/24 in 0.29 seconds. These timings measure the two complete programs.
+
+In \emph{Cascadia}, GPT-6 Astra tested whether rewarding an unfinished animal
+formation would improve its final board. On the same 40 simulated starts, the
+new evaluator raised the elk and salmon scores, but hawk and fox scores fell.
+Mean total score slipped from 96.95 to 96.08 (Figure~\ref{fig:cascadia}). Astra
+kept the original evaluator, which earned 19/24 points in the hidden matches.
+Only the local test compared the two evaluators on the same starts.
 
 \begin{figure}[!ht]
 \centering
 \includegraphics[width=.93\linewidth,height=2.0in,keepaspectratio]{cascadia-case.pdf}
-\caption{Cascadia. The candidate evaluator rewarded opportunities to extend elk and
-salmon formations. The two versions played the same 40 simulated starts. Scores
-in this comparison are board scores; the hidden matches in
-Figure~\ref{fig:matrix} award win points.}
+\caption{Cascadia evaluator test on 40 paired simulated starts. Extra credit for
+extending elk and salmon formations changed which tiles the player selected.
+The table reports in-game scores. The board is from our course presentation.}
 \label{fig:cascadia}
 \end{figure}
 
-In \emph{Cascadia}, GPT-6 Astra tried to reward a formation before its next tile
-arrived. This did exactly what it was designed to do for elk and salmon.
-Hawk scores fell from 13.38 to 9.97 and fox scores from 14.72 to 12.15.
-Mean total score slipped from 96.95 to 96.08. Astra kept the original evaluator.
-Its frozen program earned 19/24 in hidden play. That hidden score belongs to the version Astra kept. Only the paired simulation
-compared the two evaluators directly.
+A deployment check mattered in \emph{Century: Spice Road}. GPT-6 Astra used
+its third practice game to run the standalone entry point. For the fourth, it
+rebuilt the submitted player in a clean directory and won 79--73. That final
+practice game exercised the package that went on to win all 24 zero-call matches.
+The missing import in Toy Battle would have been apparent in the same check.
 
 In \emph{Dominion}, buying the last Province can end the game on the buyer's
-turn. Of 270 losses across all call caps, 62 ended when the program bought that
-card and immediately lost on the official scoring rules. GPT-5.6 Sol won all
-three of its practice games but made this mistake nine times in hidden play.
-GPT-6 Sol used all four practice games, then constructed a tied-score position
-with unequal turn counts to test the tiebreaker. Its 96 hidden matches contained
-zero losses of this kind. The referee can identify the exact purchase that ended each loss. Whether passing
-on the purchase would have led to a win depends on subsequent play.
+turn. Across all four caps, 62 of 270 losses ended when the program bought
+that card while losing under the final scoring rules. GPT-5.6 Sol won its
+three practice games, then lost this way nine times in hidden play. GPT-6 Sol
+tested a tied-score position with unequal turn counts during development. Its
+96 hidden matches contained no such loss. The records show who ended each
+game. They leave open whether the buyer could have won by delaying the purchase.
 
-One case in \emph{Harmonies} admits a stronger check. Opus 5.5 ended a particular
-match down 78--83. From the recorded position the referee could evaluate the
-legal alternative of placing one more animal cube before ending the turn. It
-scored 84--83. Three of the eleven eligible endings in that audit flipped in
-this way. Each could be scored to completion without predicting another move
-by the opponent.
+In \emph{Harmonies}, some alternatives can be scored immediately. Claude
+Opus 5.5 ended one match down 78--83. From the recorded position, placing one
+more legal animal cube before ending the turn yielded 84--83. Replaying this
+alternative changed the winner in three of the eleven eligible endings, without
+requiring any assumptions about subsequent moves.
 
 \newpage
-\section{What happened when a program asked for advice?}
-The same frozen programs played at all four call caps. A program could spend
-a call when its local search was uncertain, or finish a game without asking.
-Of the 144 programs, 16 ever attempted a consultation and nine received a text
-reply. Table~\ref{tab:calls} counts what reached the players.
+\subsection{In-game consultation}
+The aggregate point share ranged from 33.56\% to 34.55\% across the four caps
+(Table~\ref{tab:calls}). Only 16 of the 144 programs ever asked for advice,
+and nine received a text reply. Across the 10,368 positive-cap matches, a
+program asked in 1,144, a request was metered in 1,095, and a reply reached
+the program in 501 (4.8\%). Increasing the cap from two to four added 360
+metered requests and just one more match with a reply.
 
 \begin{table}[!ht]
 \centering\small
@@ -199,82 +196,83 @@ matches. A single match can contribute several requests and replies.}
 \end{tabular}
 \end{table}
 
-At \(K=4\) the programs used 360 more metered requests than at \(K=2\), yet
-only one more match received a reply. Of 2,058 metered requests, 1,205 ran out
-of output tokens. In 518 GPT-5.6 Sol requests the model spent its full
-32-token allowance on reasoning and returned no action. We checked the
-successful replies against the next action in the referee log. All 26 in Gizmos
-and all 122 in Toy Battle agreed with GPT-5.6 Sol's first local choice. The
-prompts showed the ranked candidates and their scores. In Gizmos the program
-earned 6 points at \(K=0\) and 9 at \(K=2\), although all 13 replies at \(K=2\)
-left its choices intact. The two caps drew different starts.
+Of 2,058 metered requests, 1,205 exhausted their output allowance. In 518
+GPT-5.6 Sol requests the model used all 32 available tokens for reasoning,
+leaving no text for the program. When a reply did arrive, we compared it with
+the program's ranking and the move recorded by the referee. All 26 GPT-5.6 Sol
+replies in Gizmos and all 122 in Toy Battle agreed with the first local choice.
+Both programs included their own rankings in the prompt.
 
-Claude Opus 5.5 consulted in \emph{Century: A New World} when its two best local
-scores differed by less than 0.6. Of 164 replies, 24 changed the move. In
-Figure~\ref{fig:century} the program had enough workers to upgrade its corn before
-resting. Visiting the upgrade space first kept the opponent from occupying it in
-the meantime. The program won 66--55. The outcome after resting first is unknown.
+Claude Opus 5.5 used a different rule in \emph{Century: A New World}. If its
+two best moves scored within 0.6 of each other, the program sent the top three
+to the model. Of 164 replies, 24 changed the move. In the position in
+Figure~\ref{fig:century}, upgrading the corn before resting kept the opponent
+from taking the upgrade space. The program won 66--55. We can verify that it
+played the suggested move. The score it would have obtained by resting first
+is unknown.
 
 \begin{figure}[!ht]
 \centering
 \includegraphics[width=.92\linewidth,height=1.62in,keepaspectratio]{century-choice.pdf}
-\caption{A recorded consultation in Century: A New World. The local player put
-rest first by 0.02 score units. The adviser picked upgrade and the referee
-recorded that move. Diagram from our course presentation.}
+\caption{A consultation in Century: A New World. The program ranked rest first by
+0.02 score units. The adviser chose upgrade, and the referee recorded that move.
+Position from our course presentation.}
 \label{fig:century}
 \end{figure}
 
-A separate \emph{Harmonies} pilot tested a different use of a call. The model
-supplied goals that a local planner used over several turns. Against a frozen
-copy of the unadvised planner, each condition played the same three starts in
-both seats. All 42 replies were accepted. At zero, one, two and four scheduled
-calls the advised side earned 3, 5, 5 and 0 points out of 6. Mean active wall
-time rose from 76.6 seconds at zero calls to 154.7 at four. Advice changed
-actions in this experiment. Three independent starts leave considerable
-uncertainty about how often those changes help.
+Independent starts also change point totals between caps. Of the 128 programs
+that never called a model, 46 earned more points at \(K=4\) than at \(K=0\).
+This gives a measure of how often scores increased even when a program received
+no advice.
 
 \newpage
-\section{Discussion}
-The feedback available to a developer affects what a game result can tell us.
-CATArena lets agents learn from peers across tournament rounds~\cite{catarena}.
-In AAArena an agent can select opponents from a pool of 1,920 archived human
-players across 12 games, examine replays, and revise its player~\cite{aaarena}.
-Our agents had four practice slots against a single strong opponent per title.
-They chose how to use the rest of the development window. The Cascadia developer
-ran its own 40-start comparison locally. Another developer could finish without
-ever launching its submitted entry point against the referee. Scoring the package actually delivered
-captures both outcomes.
+\subsection{Paired consultation experiment in Harmonies}
+A fixed local planner played its unadvised copy on three starts in both seats.
+GPT-6.2 Astra supplied goals at scheduled turns. As in Strategist~\cite{strategist},
+high-level guidance informed the local search. The planner accepted all 42
+replies. At each positive call count, its actions diverged from unadvised play
+in all six matches.
 
-Strategist uses self-play to refine high-level strategies that guide tree
-search~\cite{strategist}. Our paired Harmonies pilot offers a small example of
-how long a recommendation can matter when the planner carries it across turns.
-The much larger course evaluation mostly exercised the autonomous path. A useful
-next comparison would save positions at which a program actually asked for help,
-record its first choice, and replay that choice and the model's alternative with
-the same referee state, continuation policy and seat. This would give a direct
-estimate of the value of changing a move, the quantity that matters when deciding
-whether an additional computation is worthwhile~\cite{russell}.
+\begin{table}[!ht]
+\centering\small
+\caption{Paired Harmonies pilot. Each column uses the same three starts in both seats.
+Score margin and active wall time are means per match.}
+\label{tab:pilot}
+\smallskip
+\begin{tabular}{lrrrr}
+\hline
+Scheduled calls & 0 & 1 & 2 & 4\\
+\hline
+Win points out of six & 3 & 5 & 5 & 0\\
+Score margin over opponent & 0.00 & $+3.67$ & $+3.83$ & $-2.83$\\
+Active wall time (s) & 76.6 & 100.6 & 111.7 & 154.7\\
+\hline
+\end{tabular}
+\end{table}
 
-Each model--game pair contributed one frozen submission. Repeating development
-would tell us how reliably a model produces the stronger programs seen here.
-Likewise, a measured speedup over a model playing every turn requires a matched
-direct-play baseline. What this run establishes is narrower and observable:
-several agents wrote competitive players within four practice games, and for two
-of the tools we could trace every delivered reply to a move the local code had
-already selected.
+One or two calls yielded five wins each. At four, the planner lost all six
+matches and took twice as long as unadvised play (Table~\ref{tab:pilot}).
+Call timing also varied, and the comparison has only three independent starts.
+
+\section{Discussion and Conclusion}
+Search over trades in Century: Spice Road and simulation of dice in Clever each
+produced an undefeated player. Neither developer led on every title. We tested
+one program per model and game. Repeated development sessions would show how
+reliably a model can produce a player of similar strength.
+
+Few matches received advice, and an adviser sometimes endorsed a move the
+program had already chosen. To estimate the value of paying for another
+decision~\cite{russell}, we would replay positions where the choices differed.
+Playing out both moves from the same saved state against the same opponent
+would test whether following the advice improved the outcome.
 
 \noindent\textit{Project records.}
-Our \href{https://github.com/guoruihan/BoardGameBench/blob/6aeaaf9/docs/v2/Course_Agent_Baselines_zh.md}{opponent roster},
-\href{https://github.com/guoruihan/BoardGameBench/blob/6aeaaf9/docs/v2/pilot/Course_Agent_Model_Solutions_zh.md}{zero-call score matrix},
+\href{https://github.com/guoruihan/BoardGameBench/blob/6aeaaf9/docs/v2/Course_Agent_Baselines_zh.md}{Opponent roster},
+\href{https://github.com/guoruihan/BoardGameBench/blob/6aeaaf9/docs/v2/pilot/Course_Agent_Model_Solutions_zh.md}{per-game results},
 \href{https://github.com/guoruihan/BoardGameBench/blob/6aeaaf9/docs/v2/pilot/Course_Agent_Development_Review_Harmonies_Dominion_zh.md}{endgame replays}
-and \href{https://github.com/guoruihan/BoardGameBench/blob/6aeaaf9/docs/v2/pilot/Course_Agent_Inference_Time_Analysis_zh.md}{consultation audit}
-are archived at revision 6aeaaf9. Figures 1 and 2 reuse our CS 598 poster.
-The board in Figure 4 and the position in Figure 5 come from our course presentation.
+and \href{https://github.com/guoruihan/BoardGameBench/blob/6aeaaf9/docs/v2/pilot/Course_Agent_Inference_Time_Analysis_zh.md}{consultation audit}.
 
 \begin{thebibliography}{9}\small\raggedright
-\bibitem{tag} R. D. Gaina, M. Balla, A. Dockhorn, R. Montoliu, and D. Perez-Liebana.
-\href{https://adockhorn.github.io/files/papers/2020__EXAG__TAG__Tabletop_Games_Framework.pdf}{TAG: A Tabletop Games Framework}.
-Experimental AI in Games Workshop, AIIDE, 2020.
 \bibitem{gamebench} A. Costarelli, M. Allen, R. Hauksson, G. Sodunke, S. Hariharan,
 C. Cheng, W. Li, J. Clymer, and A. Yadav.
 \href{https://arxiv.org/abs/2406.06613}{GameBench: Evaluating Strategic Reasoning Abilities of LLM Agents}.
@@ -285,6 +283,9 @@ ICML, PMLR 306, pp.~31726--31755, 2026.
 \bibitem{aaarena} K. Yang et al.
 \href{https://arxiv.org/abs/2610.12341}{Can AI Agents Learn Their Way to the Top? Evaluating Heuristic Learning in a Long-Running Game Agent Competition}.
 arXiv:2610.12341, 2026.
+\bibitem{tag} R. D. Gaina, M. Balla, A. Dockhorn, R. Montoliu, and D. Perez-Liebana.
+\href{https://adockhorn.github.io/files/papers/2020__EXAG__TAG__Tabletop_Games_Framework.pdf}{TAG: A Tabletop Games Framework}.
+Experimental AI in Games Workshop, AIIDE, 2020.
 \bibitem{strategist} J. Light, M. Cai, W. Chen, G. Wang, X. Chen, W. Cheng, Y. Yue, and Z. Hu.
 \href{https://proceedings.iclr.cc/paper_files/paper/2025/hash/439dbffb7a044ee4b636babff57d4994-Abstract-Conference.html}{Strategist: Self-improvement of LLM Decision Making via Bi-Level Tree Search}. ICLR, 2025.
 \bibitem{russell} S. Russell and E. Wefald.
